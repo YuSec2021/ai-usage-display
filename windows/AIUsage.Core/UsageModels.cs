@@ -63,6 +63,13 @@ public sealed record UsageSnapshot(ProviderId Provider, IReadOnlyList<QuotaWindo
 }
 
 public sealed record ProviderResult(UsageSnapshot Snapshot, IReadOnlyList<DailyUsage> History);
+public static class UsageEquality
+{
+    public static bool Same(UsageSnapshot left, UsageSnapshot right) =>
+        left with { Windows = right.Windows } == right && left.Windows.SequenceEqual(right.Windows);
+    public static bool Same(ProviderResult left, ProviderResult right) =>
+        Same(left.Snapshot, right.Snapshot) && left.History.SequenceEqual(right.History);
+}
 public interface IUsageProvider
 {
     ProviderId Id { get; }

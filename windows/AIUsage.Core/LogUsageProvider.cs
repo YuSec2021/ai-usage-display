@@ -20,15 +20,26 @@ public sealed class LogUsageProvider : IUsageProvider
     private readonly Func<DateTimeOffset> clock;
     private readonly TimeZoneInfo timeZone;
     private readonly JsonlReader reader;
+    public LogFileIndex FileIndex { get; }
+    private readonly Func<DateTimeOffset?>? liveObservedAt;
     private readonly Dictionary<string, FileState> states = new(StringComparer.OrdinalIgnoreCase);
 
     public LogUsageProvider(ProviderId id, string directory, string? snapshotPath = null,
         Func<CancellationToken, Task<IReadOnlyList<QuotaWindow>?>>? liveReader = null,
-        Func<DateTimeOffset>? clock = null, JsonlReader? reader = null, TimeZoneInfo? timeZone = null)
+        Func<DateTimeOffset>? clock = null, JsonlReader? reader = null, TimeZoneInfo? timeZone = null,
+        Func<DateTimeOffset?>? liveObservedAt = null)
     {
         Id = id; this.directory = directory; this.snapshotPath = snapshotPath;
         this.liveReader = liveReader; this.clock = clock ?? (() => DateTimeOffset.UtcNow);
         this.reader = reader ?? new(); this.timeZone = timeZone ?? TimeZoneInfo.Local;
+        this.liveObservedAt = liveObservedAt;
+        var roots = id switch
+        {
+            ProviderId.Codex => new[] { Path.Combine(directory, "sessions"), Path.Combine(directory, "archived_sessions") },
+            ProviderId.Claude => [Path.Combine(directory, "projects")],
+            _ => [Path.Combine(directory, "sessions")]
+        };
+        FileIndex = new(roots, path => id != ProviderId.Kimi || Path.GetFileName(path) == "wire.jsonl");
     }
 
     public async Task<ProviderResult> LoadAsync(CancellationToken cancellationToken)
@@ -37,17 +48,9 @@ public sealed class LogUsageProvider : IUsageProvider
             return new(UsageSnapshot.Empty(Id, SourceState.Unsupported, "Windows 缓存格式尚未验证，首版暂不支持"), []);
         var now = clock();
         var cutoff = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, timeZone).DateTime).AddDays(-6);
-        var roots = Id switch
-        {
-            ProviderId.Codex => new[] { Path.Combine(directory, "sessions"), Path.Combine(directory, "archived_sessions") },
-            ProviderId.Claude => [Path.Combine(directory, "projects")],
-            _ => [Path.Combine(directory, "sessions")]
-        };
-        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
-        var discovered = roots.Where(Directory.Exists).SelectMany(root => Directory.EnumerateFiles(root, "*.jsonl", options))
-            .Where(path => Id != ProviderId.Kimi || Path.GetFileName(path) == "wire.jsonl")
-            .Select(path => new FileInfo(path)).OrderByDescending(file => file.LastWriteTimeUtc).Take(1601).ToArray();
+        var discovered = FileIndex.Read().OrderByDescending(file => file.LastWriteTimeUtc).Take(1601).ToArray();
         var fileLimit = discovered.Length > 1600;
+        var metadataByPath = discovered.ToDictionary(file => file.FullName, StringComparer.OrdinalIgnoreCase);
         var candidates = discovered.Where((file, index) => index == 0 || file.LastWriteTimeUtc >= now.AddDays(-7).UtcDateTime);
         var files = candidates.Take(1600).GroupBy(file => Id == ProviderId.Codex ? file.Name : file.FullName, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First().FullName).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -61,7 +64,8 @@ public sealed class LogUsageProvider : IUsageProvider
             try
             {
                 if (bytesRead >= 64 * 1024 * 1024) { fileLimit = true; break; }
-                var batch = reader.Read(path);
+                var metadata = metadataByPath[path];
+                var batch = reader.Read(path, metadata);
                 bytesRead += batch.BytesRead;
                 if (batch.Reset || !states.ContainsKey(path)) states[path] = new();
                 var state = states[path];
@@ -80,7 +84,7 @@ public sealed class LogUsageProvider : IUsageProvider
         }
         var latest = states.Values.Where(state => state.Windows.Count > 0).MaxBy(state => state.Observed);
         IReadOnlyList<QuotaWindow> windows = latest?.Windows ?? [];
-        var observed = latest?.Observed ?? now;
+        var observed = latest?.Observed ?? DateTimeOffset.MinValue;
         if (Id == ProviderId.Claude && snapshotPath is not null && File.Exists(snapshotPath))
         {
             try
@@ -95,7 +99,7 @@ public sealed class LogUsageProvider : IUsageProvider
         if (liveReader is not null)
         {
             var live = await liveReader(cancellationToken);
-            if (live is { Count: > 0 }) { windows = live; observed = now; }
+            if (live is { Count: > 0 }) { windows = live; observed = liveObservedAt?.Invoke() ?? now; }
         }
         var stateValue = windows.Count > 0 ? SourceState.Ready : history.Count > 0 ? SourceState.Ready :
             !Directory.Exists(directory) ? SourceState.Missing : Id == ProviderId.Claude ? SourceState.IntegrationRequired : SourceState.Waiting;

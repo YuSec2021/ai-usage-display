@@ -29,6 +29,8 @@ public sealed partial class FloatingWindow : Window, IDisposable
     private int dragStartWindowX;
     private int dragStartWindowY;
     private ProviderId? activeProvider;
+    private readonly Dictionary<ProviderId, Grid> rings = [];
+    private SizeInt32? lastSize;
 
     internal FloatingDetailWindow Detail => detail;
 
@@ -108,7 +110,8 @@ public sealed partial class FloatingWindow : Window, IDisposable
             "dark" => ElementTheme.Dark,
             _ => ElementTheme.Default
         };
-        ((OverlappedPresenter)AppWindow.Presenter).IsAlwaysOnTop = app.Preferences.AlwaysOnTop;
+        var presenter = (OverlappedPresenter)AppWindow.Presenter;
+        if (presenter.IsAlwaysOnTop != app.Preferences.AlwaysOnTop) presenter.IsAlwaysOnTop = app.Preferences.AlwaysOnTop;
         ApplySurfacePalette();
         detail.ApplyAppearance();
     }
@@ -259,29 +262,44 @@ public sealed partial class FloatingWindow : Window, IDisposable
         }
         var snapshots = app.VisibleSnapshots();
         var dark = surface.ActualTheme == ElementTheme.Dark;
-        dockRow.Children.Clear();
+        var visible = snapshots.Select(snapshot => snapshot.Provider).ToHashSet();
+        foreach (var removed in rings.Keys.Where(id => !visible.Contains(id)).ToArray())
+        {
+            dockRow.Children.Remove(rings[removed]); rings.Remove(removed);
+        }
         for (var i = 0; i < snapshots.Count; i++)
         {
             var snapshot = snapshots[i];
             var provider = snapshot.Provider;
-            var ring = RingView.Create(snapshot, FloatingLayout.RingSize, () =>
+            if (!rings.TryGetValue(provider, out var ring))
             {
-                if (suppressRingTap) { suppressRingTap = false; return; }
-                ShowDetail(provider, pinned: false);
-            }, dockStyle: true, darkTheme: dark);
-            ring.PointerEntered += (_, _) =>
+                ring = RingView.Create(snapshot, FloatingLayout.RingSize, () =>
+                {
+                    if (suppressRingTap) { suppressRingTap = false; return; }
+                    ShowDetail(provider, pinned: false);
+                }, dockStyle: true, darkTheme: dark);
+                ring.PointerEntered += (_, _) =>
+                {
+                    if (dragging) return;
+                    pointerInDock = true; hideTimer.Stop(); ShowDetail(provider);
+                };
+                rings[provider] = ring;
+            }
+            RingView.Update(ring, snapshot, FloatingLayout.RingSize, dockStyle: true, darkTheme: dark);
+            if (i >= dockRow.Children.Count || !ReferenceEquals(dockRow.Children[i], ring))
             {
-                if (dragging) return;
-                pointerInDock = true;
-                hideTimer.Stop();
-                ShowDetail(provider);
-            };
-            dockRow.Children.Add(ring);
+                dockRow.Children.Remove(ring); dockRow.Children.Insert(i, ring);
+            }
         }
-        ((OverlappedPresenter)AppWindow.Presenter).IsAlwaysOnTop = app.Preferences.AlwaysOnTop;
+        var presenter = (OverlappedPresenter)AppWindow.Presenter;
+        if (presenter.IsAlwaysOnTop != app.Preferences.AlwaysOnTop) presenter.IsAlwaysOnTop = app.Preferences.AlwaysOnTop;
         var size = DesiredSize();
-        AppWindow.Resize(new SizeInt32(size.Width, size.Height));
-        Native.ApplyFloatingRegion(handle, size.Width, size.Height, 29 * Scale);
+        if (lastSize is not { } oldSize || oldSize.Width != size.Width || oldSize.Height != size.Height)
+        {
+            lastSize = new SizeInt32(size.Width, size.Height);
+            AppWindow.Resize(lastSize.Value);
+            Native.ApplyFloatingRegion(handle, size.Width, size.Height, 29 * Scale);
+        }
 
         if (detail.IsDetailVisible && activeProvider is { } current)
         {

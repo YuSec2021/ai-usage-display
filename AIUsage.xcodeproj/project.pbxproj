@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1107084505F576B3D4866AA0 /* FileChangeMonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 511AD89E290F6D28DA74861C /* FileChangeMonitorTests.swift */; };
+		118764D9999A0A5222EB007B /* FileChangeMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB275673DA196981EEDA593E /* FileChangeMonitor.swift */; };
 		2162F719728544AC6E0EA25E /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B625E0FD17B0A8ECABCC172E /* HistoryView.swift */; };
 		2224CFED8415A4E2FADF5808 /* KimiUsageAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28086EFB0AF60E281DFEC689 /* KimiUsageAPI.swift */; };
 		238033A6545B5EFFDC48F050 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD051C307F7C3D1051C4C2C2 /* MenuBarView.swift */; };
@@ -68,6 +70,7 @@
 		30ADD10D6846046ADEBE111B /* Formatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Formatting.swift; sourceTree = "<group>"; };
 		47D35D5DF7E5AFBCDB754EDB /* ProviderCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderCard.swift; sourceTree = "<group>"; };
 		502B75DF7AF8BAD1A0187280 /* KimiConnectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KimiConnectionTests.swift; sourceTree = "<group>"; };
+		511AD89E290F6D28DA74861C /* FileChangeMonitorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileChangeMonitorTests.swift; sourceTree = "<group>"; };
 		5C4E0E48EAF47540CD257E9C /* CodexRateLimitClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexRateLimitClientTests.swift; sourceTree = "<group>"; };
 		5C6F0A9E1BF9FCB8EDB321A3 /* UsageModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageModels.swift; sourceTree = "<group>"; };
 		601A3EEA695F215C3FD7ADFE /* PresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresentationTests.swift; sourceTree = "<group>"; };
@@ -93,6 +96,7 @@
 		C6C1D64CD090875F6DC5EDF9 /* SharedFixtureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedFixtureTests.swift; sourceTree = "<group>"; };
 		CCED67D9F06BDEA8FAD86DA5 /* CodexRateLimitClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexRateLimitClient.swift; sourceTree = "<group>"; };
 		CD3DF2A0D600E39C03692805 /* AIUsageTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AIUsageTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		DB275673DA196981EEDA593E /* FileChangeMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileChangeMonitor.swift; sourceTree = "<group>"; };
 		DFC78E3A5C975EB78E0EAC6F /* IncrementalLineReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncrementalLineReader.swift; sourceTree = "<group>"; };
 		E761DB0B70E7FFD0A4E86A6E /* ProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderTests.swift; sourceTree = "<group>"; };
 		ED0920E19EFB1829F7E82554 /* FormattingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormattingTests.swift; sourceTree = "<group>"; };
@@ -118,6 +122,7 @@
 			isa = PBXGroup;
 			children = (
 				86865F4A4958DC065925E66E /* ClaudeIntegrationManager.swift */,
+				DB275673DA196981EEDA593E /* FileChangeMonitor.swift */,
 				30ADD10D6846046ADEBE111B /* Formatting.swift */,
 				DFC78E3A5C975EB78E0EAC6F /* IncrementalLineReader.swift */,
 				66EEEB42DB80DF67FA285913 /* ISODateParser.swift */,
@@ -221,6 +226,7 @@
 			children = (
 				6DFC405C34A5BF659412A482 /* ClaudeResetInferenceTests.swift */,
 				5C4E0E48EAF47540CD257E9C /* CodexRateLimitClientTests.swift */,
+				511AD89E290F6D28DA74861C /* FileChangeMonitorTests.swift */,
 				ED0920E19EFB1829F7E82554 /* FormattingTests.swift */,
 				0FB3AA1CE3D7D1942EB43390 /* GrokUsageProviderTests.swift */,
 				15B0D8EF0AB45EC5A0B477AB /* IncrementalLineReaderTests.swift */,
@@ -281,7 +287,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1600;
+				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					3688AC932625105CE41D322D = {
 						DevelopmentTeam = "";
@@ -331,6 +337,7 @@
 			files = (
 				BBBEBC3E46B0C23D0AD6739E /* ClaudeResetInferenceTests.swift in Sources */,
 				FB2F1D4AD21E2AB3183EF416 /* CodexRateLimitClientTests.swift in Sources */,
+				1107084505F576B3D4866AA0 /* FileChangeMonitorTests.swift in Sources */,
 				C922694AF7E4289C977CBF93 /* FormattingTests.swift in Sources */,
 				8121FAD3728DD1D7ADC1F244 /* GrokUsageProviderTests.swift in Sources */,
 				F8A72D9FB9AD86F8FEAAD548 /* ISODateParserTests.swift in Sources */,
@@ -354,6 +361,7 @@
 				73B9198AEDC5BA1B751CBDF2 /* ClaudeUsageProvider.swift in Sources */,
 				54EE7925AE44351A6CF16FEE /* CodexRateLimitClient.swift in Sources */,
 				F8084AC996C8C3670E636651 /* CodexUsageProvider.swift in Sources */,
+				118764D9999A0A5222EB007B /* FileChangeMonitor.swift in Sources */,
 				CA2857314B4032CAD32128A0 /* Formatting.swift in Sources */,
 				43686134FB0DAF75F43DD554 /* GlassStyle.swift in Sources */,
 				F3A53B64E9454D2050BE6DE9 /* GrokUsageProvider.swift in Sources */,

@@ -6,6 +6,8 @@ actor ClaudeUsageProvider: UsageProvider {
     let snapshotURL: URL
     let planUsageURL: URL
     let calendar: Calendar
+    private let fileIndex: UsageFileIndex
+    private let decoder = JSONDecoder()
     private var metricCache: ClaudeMetricCache?
     private var transcriptStates: [URL: ClaudeTranscriptFileState] = [:]
     private let transcriptScanChunkBytes: Int
@@ -25,18 +27,24 @@ actor ClaudeUsageProvider: UsageProvider {
         self.calendar = calendar
         self.transcriptScanChunkBytes = max(transcriptScanChunkBytes, 1)
         self.now = now
+        self.fileIndex = UsageFileIndex(roots: [claudeDirectory.appendingPathComponent("projects")],
+            accepts: { $0.pathExtension == "jsonl" })
     }
 
-    func load() async -> ProviderResult {
+    func load() async -> ProviderResult { await load(forceScan: true) }
+
+    func loadUsingFileEvents() async -> ProviderResult { await load(forceScan: false) }
+
+    private func load(forceScan: Bool) async -> ProviderResult {
         let hasCLIData = FileManager.default.fileExists(atPath: claudeDirectory.path)
         let hasDesktopData = FileManager.default.fileExists(atPath: planUsageURL.path)
         guard hasCLIData || hasDesktopData else {
             return ProviderResult(snapshot: .empty(id, availability: .cliNotInstalled), dailyUsage: [])
         }
 
-        let daily = hasCLIData ? loadDailyUsage() : []
+        let daily = hasCLIData ? loadDailyUsage(forceScan: forceScan) : []
         let statusValue = (try? Data(contentsOf: snapshotURL))
-            .flatMap { try? JSONDecoder().decode(ClaudeStatusSnapshot.self, from: $0) }
+            .flatMap { try? decoder.decode(ClaudeStatusSnapshot.self, from: $0) }
         let desktopSample = loadLatestDesktopUsage()
 
         let today = daily.first { calendar.isDate($0.date, inSameDayAs: now()) }?.tokens
@@ -113,7 +121,7 @@ actor ClaudeUsageProvider: UsageProvider {
 
     private func loadLatestDesktopUsage() -> ClaudeDesktopUsageSample? {
         guard let data = try? Data(contentsOf: planUsageURL, options: [.mappedIfSafe]),
-              let history = try? JSONDecoder().decode(ClaudeDesktopUsageHistory.self, from: data) else {
+              let history = try? decoder.decode(ClaudeDesktopUsageHistory.self, from: data) else {
             return nil
         }
         let samples = history.samples
@@ -148,10 +156,10 @@ actor ClaudeUsageProvider: UsageProvider {
         return windowStartedAt?.addingTimeInterval(duration)
     }
 
-    private func loadDailyUsage() -> [DailyUsage] {
+    private func loadDailyUsage(forceScan: Bool) -> [DailyUsage] {
         let metrics = claudeDirectory.appendingPathComponent("metrics/costs.jsonl")
         let metricUsage = aggregateMetricsFile(metrics) ?? []
-        let transcriptUsage = aggregateTranscripts()
+        let transcriptUsage = aggregateTranscripts(forceScan: forceScan)
 
         // Some Claude Code versions leave costs.jsonl behind or append entries
         // whose token counts are zero. Never let that stale source hide newer,
@@ -183,7 +191,7 @@ actor ClaudeUsageProvider: UsageProvider {
         var buckets: [Date: TokenUsage] = [:]
         for line in text.split(whereSeparator: \.isNewline) {
             guard let lineData = line.data(using: .utf8),
-                  let entry = try? JSONDecoder().decode(ClaudeMetricEntry.self, from: lineData),
+                  let entry = try? decoder.decode(ClaudeMetricEntry.self, from: lineData),
                   let date = ISODateParser.parse(entry.timestamp),
                   date >= cutoff else { continue }
             let day = calendar.startOfDay(for: date)
@@ -194,19 +202,14 @@ actor ClaudeUsageProvider: UsageProvider {
         return usage
     }
 
-    private func aggregateTranscripts() -> [DailyUsage] {
-        let projects = claudeDirectory.appendingPathComponent("projects", isDirectory: true)
-        guard let enumerator = FileManager.default.enumerator(
-            at: projects,
-            includingPropertiesForKeys: [.isRegularFileKey, .contentModificationDateKey],
-            options: [.skipsHiddenFiles]
-        ) else { return [] }
-
+    private func aggregateTranscripts(forceScan: Bool) -> [DailyUsage] {
         let cutoff = historyCutoff
         var currentFiles = Set<URL>()
 
-        for case let url as URL in enumerator where url.pathExtension == "jsonl" {
-            guard let metadata = fileMetadata(url), metadata.modifiedAt >= cutoff else { continue }
+        for file in fileIndex.files(forceScan: forceScan) {
+            let url = file.url
+            let metadata = ClaudeFileMetadata(size: file.size, modifiedAt: file.modifiedAt)
+            guard metadata.modifiedAt >= cutoff else { continue }
             currentFiles.insert(url)
             if let existing = transcriptStates[url],
                existing.size == metadata.size,
@@ -285,7 +288,7 @@ actor ClaudeUsageProvider: UsageProvider {
             let containsOlderEntry = chunk
                 .split(separator: 0x0A)
                 .contains { line in
-                    guard let entry = try? JSONDecoder().decode(
+                    guard let entry = try? decoder.decode(
                         ClaudeTimestampEntry.self,
                         from: Data(line)
                     ),
@@ -306,7 +309,7 @@ actor ClaudeUsageProvider: UsageProvider {
         cutoff: Date,
         state: inout ClaudeTranscriptFileState
     ) -> Bool {
-        guard let entry = try? JSONDecoder().decode(ClaudeTranscriptEntry.self, from: line)
+        guard let entry = try? decoder.decode(ClaudeTranscriptEntry.self, from: line)
         else { return false }
         // Valid non-usage records are complete and must not be kept as a
         // partial final line.

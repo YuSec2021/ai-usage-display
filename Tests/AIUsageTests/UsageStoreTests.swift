@@ -1,8 +1,32 @@
 import XCTest
+import Combine
 @testable import AIUsage
 
 @MainActor
 final class UsageStoreTests: XCTestCase {
+    func testUnchangedBackgroundResultsDoNotPublishOrFlashRefreshing() async {
+        let provider = FixedStoreProvider()
+        let store = UsageStore(codexProvider: provider, claudeProvider: provider, kimiProvider: provider,
+            miniMaxProvider: provider, antigravityProvider: provider, grokProvider: provider,
+            defaults: defaults([.codex]), startsAutomatically: false)
+        await store.refresh(showsProgress: false)
+        var snapshots = 0
+        var history = 0
+        var progress = 0
+        var refreshDates = 0
+        let subscriptions = [
+            store.$snapshots.dropFirst().sink { _ in snapshots += 1 },
+            store.$history.dropFirst().sink { _ in history += 1 },
+            store.$isRefreshing.dropFirst().sink { _ in progress += 1 },
+            store.$lastRefresh.dropFirst().sink { _ in refreshDates += 1 }
+        ]
+        await store.refresh(showsProgress: false)
+        XCTAssertEqual(snapshots, 0)
+        XCTAssertEqual(history, 0)
+        XCTAssertEqual(progress, 0)
+        XCTAssertEqual(refreshDates, 0)
+        withExtendedLifetime(subscriptions) {}
+    }
     private func defaults(_ selected: Set<ProviderID> = Set(ProviderID.allCases)) -> UserDefaults {
         let name = "AIUsageTests.\(UUID().uuidString)"
         let value = UserDefaults(suiteName: name)!
@@ -139,6 +163,16 @@ final class UsageStoreTests: XCTestCase {
         XCTAssertEqual(custom.string(forKey: ProviderID.selectionStorageKey), "codex,miniMax")
     }
 
+}
+
+private struct FixedStoreProvider: UsageProvider {
+    let id = ProviderID.codex
+    func load() async -> ProviderResult {
+        let date = Date(timeIntervalSince1970: 100)
+        return ProviderResult(snapshot: UsageSnapshot(provider: .codex, windows: [], todayTokens: .zero,
+            estimatedCostUSD: nil, observedAt: date, availability: .ready(lastUpdated: date)),
+            dailyUsage: [DailyUsage(date: date, provider: .codex, tokens: .zero)])
+    }
 }
 
 private actor StoreGate {

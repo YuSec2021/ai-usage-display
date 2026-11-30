@@ -10,14 +10,20 @@ actor MiniMaxUsageProvider: UsageProvider {
     nonisolated let id = ProviderID.miniMax
 
     private let cacheDirectory: URL
+    private let fileIndex: UsageFileIndex
     private var fileStates: [URL: MiniMaxDesktopFileState] = [:]
     private let maximumCacheFileSize = 10 * 1_024 * 1_024
 
     init(cacheDirectory: URL = ProviderPaths.miniMaxDesktopCacheDirectory) {
         self.cacheDirectory = cacheDirectory
+        self.fileIndex = UsageFileIndex(roots: [cacheDirectory], recursive: false, accepts: { _ in true })
     }
 
-    func load() async -> ProviderResult {
+    func load() async -> ProviderResult { await load(forceScan: true) }
+
+    func loadUsingFileEvents() async -> ProviderResult { await load(forceScan: false) }
+
+    private func load(forceScan: Bool) async -> ProviderResult {
         let fileManager = FileManager.default
         guard fileManager.fileExists(atPath: cacheDirectory.path) else {
             return ProviderResult(
@@ -26,7 +32,9 @@ actor MiniMaxUsageProvider: UsageProvider {
             )
         }
 
-        let files = cacheFiles(fileManager: fileManager)
+        let files = fileIndex.files(forceScan: forceScan).map {
+            MiniMaxCacheFile(url: $0.url, size: Int($0.size), modifiedAt: $0.modifiedAt)
+        }
         let currentFiles = Set(files.map(\.url))
         fileStates = fileStates.filter { currentFiles.contains($0.key) }
 
@@ -103,36 +111,6 @@ actor MiniMaxUsageProvider: UsageProvider {
                 ? .stale(lastUpdated: latest.observedAt) : .ready(lastUpdated: latest.observedAt)
         )
         return ProviderResult(snapshot: snapshot, dailyUsage: [])
-    }
-
-    private func cacheFiles(fileManager: FileManager) -> [MiniMaxCacheFile] {
-        guard let urls = try? fileManager.contentsOfDirectory(
-            at: cacheDirectory,
-            includingPropertiesForKeys: [
-                .isRegularFileKey,
-                .fileSizeKey,
-                .contentModificationDateKey
-            ],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return []
-        }
-
-        return urls.compactMap { url in
-            guard let values = try? url.resourceValues(
-                forKeys: [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
-            ),
-            values.isRegularFile == true,
-            let size = values.fileSize,
-            let modifiedAt = values.contentModificationDate else {
-                return nil
-            }
-            return MiniMaxCacheFile(
-                url: url,
-                size: size,
-                modifiedAt: modifiedAt
-            )
-        }
     }
 
     nonisolated static func quotaResponse(from data: Data) -> MiniMaxQuotaResponse? {

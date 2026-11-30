@@ -114,7 +114,6 @@ struct MenuBarView: View {
         .frame(width: 390, height: 640)
         .appTheme(selectedTheme, systemColorScheme: systemColorScheme)
         .appLanguage(selectedLanguage)
-        .task { await store.refresh() }
     }
 
     private func providerDragGesture(for provider: ProviderID) -> some Gesture {
@@ -349,6 +348,7 @@ struct MenuBarView: View {
 
 struct MenuBarLabel: View {
     @EnvironmentObject private var store: UsageStore
+    @State private var quotaClock = Date()
     @AppStorage("menubar.display") private var displayMode = MenuBarDisplayMode.bothProviders.rawValue
     @AppStorage(ProviderID.selectionStorageKey) private var selectedProvidersRaw = ProviderID.defaultSelectionRawValue
     @AppStorage(ProviderID.orderStorageKey) private var providerOrderRaw = ProviderID.defaultOrderRawValue
@@ -363,7 +363,7 @@ struct MenuBarLabel: View {
             orderRawValue: providerOrderRaw,
             selectedProviders: ProviderID.selectedProviders(from: selectedProvidersRaw)
         )
-        return mode.displayedSnapshots(from: providers.map { store.snapshot(for: $0) })
+        return mode.displayedSnapshots(from: providers.map { store.snapshot(for: $0) }, at: max(quotaClock, Date()))
     }
 
     private var usageDescription: String {
@@ -404,6 +404,14 @@ struct MenuBarLabel: View {
         .accessibilityLabel(L10n.text("AI Usage 用量", "AI Usage"))
         .accessibilityValue(usageDescription)
         .help(usageDescription)
+        .task(id: store.snapshots.values.flatMap { $0.windows.compactMap(\.resetsAt) }.sorted()) {
+            let expirations = store.snapshots.values.flatMap { $0.windows.compactMap(\.resetsAt) }.sorted()
+            for date in expirations where date > Date() {
+                try? await Task.sleep(for: .seconds(max(0, date.timeIntervalSinceNow)))
+                guard !Task.isCancelled else { return }
+                quotaClock = Date()
+            }
+        }
     }
 }
 

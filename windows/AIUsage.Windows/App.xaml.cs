@@ -19,6 +19,7 @@ public partial class App : Microsoft.UI.Xaml.Application
     private TrayIcons tray = null!;
     private readonly HttpClient http = new(new HttpClientHandler { AllowAutoRedirect = false });
     private readonly List<FileSystemWatcher> watchers = [];
+    private readonly HashSet<ProviderId> dirtyProviders = [];
     private DispatcherTimer? periodic, redraw, debounce;
     private readonly DispatcherQueue dispatcher;
 
@@ -52,7 +53,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         {
             var codex = new CodexClient(WindowsPaths.Codex);
             Monitor = new([
-                new LogUsageProvider(ProviderId.Codex, Paths.Codex, liveReader: codex.ReadAsync),
+                new LogUsageProvider(ProviderId.Codex, Paths.Codex, liveReader: codex.ReadAsync, liveObservedAt: () => codex.ObservedAt),
                 new LogUsageProvider(ProviderId.Claude, Paths.Claude, Paths.ClaudeSnapshot),
                 new LogUsageProvider(ProviderId.Kimi, Paths.Kimi,
                     liveReader: token => KimiClient.ReadAsync(http, Credentials.Read(), token)),
@@ -80,15 +81,20 @@ public partial class App : Microsoft.UI.Xaml.Application
         TraceSmoke("main-activated");
         if (Preferences.FloatingVisible) Floating.Show();
         periodic = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Preferences.RefreshSeconds) };
-        periodic.Tick += (_, _) => _ = Monitor.RefreshAsync();
+        periodic.Tick += (_, _) => _ = Monitor.RefreshAsync(background: true);
         periodic.Start();
         redraw = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         redraw.Tick += (_, _) => Render(); redraw.Start();
-        debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
-        debounce.Tick += (_, _) => { debounce.Stop(); _ = Monitor.RefreshAsync(); };
+        debounce = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        debounce.Tick += (_, _) =>
+        {
+            debounce.Stop();
+            var requested = dirtyProviders.ToArray(); dirtyProviders.Clear();
+            if (requested.Length > 0) _ = Monitor.RefreshAsync(requested, background: true);
+        };
         if (SmokeOutput is null) WatchSources();
         Render();
-        _ = Monitor.RefreshAsync();
+        _ = Monitor.RefreshAsync(background: true);
         if (SmokeOutput is not null) _ = RunSmokeAsync();
     }
 
@@ -126,19 +132,38 @@ public partial class App : Microsoft.UI.Xaml.Application
     internal void WatchSources()
     {
         foreach (var watcher in watchers) watcher.Dispose(); watchers.Clear();
-        foreach (var directory in new[] { Paths.Codex, Paths.Claude, Paths.Kimi, Paths.Data }.Distinct().Where(Directory.Exists))
+        foreach (var (id, root) in new[] { (ProviderId.Codex, Paths.Codex), (ProviderId.Claude, Paths.Claude),
+                     (ProviderId.Kimi, Paths.Kimi), (ProviderId.Claude, Paths.Data) })
         {
+            var directory = root;
+            while (!Directory.Exists(directory) && Path.GetDirectoryName(directory) is { } parent && parent != directory) directory = parent;
             try
             {
                 var watcher = new FileSystemWatcher(directory) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
                 void Request(string? path = null)
                 {
-                    if (path is not null && !path.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase) && path != Paths.ClaudeSnapshot) return;
-                    dispatcher.TryEnqueue(() => { if (Exiting) return; debounce?.Stop(); debounce?.Start(); });
+                    if (path is not null && !path.Equals(root, StringComparison.OrdinalIgnoreCase) &&
+                        !path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
+                        !root.StartsWith(path + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return;
+                    if (root == Paths.Data && path is not null && path != Paths.ClaudeSnapshot) return;
+                    if (path is not null && File.Exists(path) && !path.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase) && path != Paths.ClaudeSnapshot) return;
+                    Monitor.SourceChanged(id, path);
+                    dispatcher.TryEnqueue(() =>
+                    {
+                        if (Exiting) return;
+                        if (path is null || (!Directory.Exists(root) && directory == root) ||
+                            (Directory.Exists(root) && directory != root)) WatchSources();
+                        dirtyProviders.Add(id);
+                        // Do not restart: an active writer must still get an update every second.
+                        if (debounce is { IsEnabled: false }) debounce.Start();
+                    });
                 }
                 watcher.Changed += (_, args) => Request(args.FullPath); watcher.Created += (_, args) => Request(args.FullPath);
-                watcher.Deleted += (_, args) => Request(args.FullPath); watcher.Renamed += (_, args) => Request(args.FullPath); watcher.Error += (_, _) => Request();
+                watcher.Deleted += (_, args) => Request(args.FullPath);
+                watcher.Renamed += (_, args) => { Request(args.OldFullPath); Request(args.FullPath); };
+                watcher.Error += (_, _) => Request();
                 watcher.EnableRaisingEvents = true; watchers.Add(watcher);
+                Monitor.UseFileEvents(id);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }

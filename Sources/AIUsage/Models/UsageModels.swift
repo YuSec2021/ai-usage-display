@@ -436,16 +436,16 @@ enum MenuBarDisplayMode: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
-    func displayedSnapshots(from snapshots: [UsageSnapshot]) -> [UsageSnapshot] {
+    func displayedSnapshots(from snapshots: [UsageSnapshot], at date: Date = Date()) -> [UsageSnapshot] {
         switch self {
         case .iconOnly:
             return Array(snapshots.prefix(1))
         case .bothProviders:
             return snapshots
         case .highestUsage:
-            let available = snapshots.filter { $0.fiveHourWindow() != nil }
+            let available = snapshots.filter { $0.fiveHourWindow(at: date) != nil }
             let highest = available.max {
-                ($0.fiveHourWindow()?.usedPercentage ?? 0) < ($1.fiveHourWindow()?.usedPercentage ?? 0)
+                ($0.fiveHourWindow(at: date)?.usedPercentage ?? 0) < ($1.fiveHourWindow(at: date)?.usedPercentage ?? 0)
             }
             return highest.map { [$0] } ?? Array(snapshots.prefix(1))
         }

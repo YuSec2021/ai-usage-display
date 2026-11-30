@@ -3,6 +3,11 @@ import Foundation
 protocol UsageProvider: Sendable {
     var id: ProviderID { get }
     func load() async -> ProviderResult
+    func loadUsingFileEvents() async -> ProviderResult
+}
+
+extension UsageProvider {
+    func loadUsingFileEvents() async -> ProviderResult { await load() }
 }
 
 enum ProviderPaths {

@@ -4,7 +4,7 @@
 
 - Issue：https://github.com/YuSec2021/ai-usage-display/issues/48
 - 类型：`type/bug`
-- 状态：待实施；用户已授权创建 Issue 并实施。
+- 状态：已实施，待 CI 与人工验收；用户已授权创建 Issue 并实施。
 - 工作分支：codex/issue-48-refresh-performance（已核对本地及远程无其他 #48 工作分支）。
 - 负责人：YuSec2021 / Codex
 - 设计或产出文档：N/A — bug 类型使用下方四行根因与模块拆解。
@@ -49,7 +49,7 @@
 ## 验收标准
 
 - [ ] 假时钟推进多个后台周期，在额度缓存有效且日志未变化时，无新增 CLI 调用与全量目录枚举；手动刷新可按既定额度策略获取新样本。
-- [ ] Codex 额度缓存采用明确的短 TTL（拟为 60 秒），与 5 小时/7 天的 quota reset 时间分离；并发请求共享正在进行的查询。缓存命中保留原采样时间，失败采用有界退避且不伪装为新样本。
+- [ ] Codex 额度缓存采用明确的短 TTL（60 秒），与 5 小时/7 天的 quota reset 时间分离；并发请求共享正在进行的查询。缓存命中保留原采样时间，失败采用有界退避且不伪装为新样本。
 - [ ] 日志事件更新 dirty 文件集合；创建、删除、重命名、目录稍后出现及 watcher 溢出可恢复，不丢失最终更新，不触发其他 provider 的 CLI。
 - [ ] Claude 额度快照变化更新窗口而不枚举 transcript；跨日及七日窗口推进仍裁剪历史并更新 todayTokens。
 - [ ] 相同 provider 结果不重新发布 snapshots/history；后台无变化不触发菜单栏刷新动画。手动刷新及错误状态仍可观察。
@@ -67,12 +67,20 @@
 |---|---|---|---|
 | Sources/AIUsage/App/UsageStore.swift；Providers/UsageProvider.swift | 在既有 provider 与选择/代际机制上区分后台、手动及源变化刷新；保留调用兼容性；按数据变化发布 | 无 | 选择切换、stop/restart、并发合并回归通过 |
 | Providers/CodexRateLimitClient.swift；CodexUsageProvider.swift；windows/AIUsage.Core/CodexClient.cs、LogUsageProvider.cs | 额度独立缓存与进行中查询共享，单调时钟 TTL/失败退避；复用已有日志回退 | 调度契约 | 缓存有效时零额外启动；取消与失败有界；采样时间准确 |
-| Providers/CodexUsageProvider.swift、ClaudeUsageProvider.swift、KimiUsageProvider.swift；Windows LogUsageProvider/Jsonl 现有实现 | 目录索引、dirty 文件与受限恢复；Claude 额度和 transcript 分离；复用 IncrementalLineReader 与既有文件状态；元数据单轮读取一次，decoder 复用 | 源变化契约 | 无变化不枚举；追加/截断/轮转/跨日 fixture 正确 |
+| Services/FileChangeMonitor.swift；Providers/CodexUsageProvider.swift、ClaudeUsageProvider.swift、KimiUsageProvider.swift；Windows Core/LogFileIndex.cs、LogUsageProvider.cs、JsonlReader.cs | 目录索引、dirty 文件与受限恢复；Claude 额度和 transcript 分离；复用 IncrementalLineReader 与既有文件状态；元数据单轮读取一次，decoder 复用 | 源变化契约 | 无变化不枚举；追加/截断/轮转/跨日 fixture 正确 |
 | Providers/MiniMaxUsageProvider.swift | 缓存索引与变更失效，复用现有格式解码及旧有效样本回退 | 文件事件 | 无变化不枚举全目录，缓存替换与部分写入回归通过 |
 | Views/MenuBarView.swift；既有 MenuBarRingImage | 移除打开菜单的全量采集；有界绘图缓存与正确失效 | Store 发布规则 | 同绘制输入复用图像；过期、顺序、模式变化正确 |
 | windows/AIUsage.Core/UsageMonitor.cs；Windows/App.xaml.cs、MainWindow.cs、FloatingWindow.cs 及相关 RingView/Detail/Tray 调用方 | provider 范围 dirty 合并、限频；时钟只更新文案，数据就地更新；布局改变才 Resize | 调度和结果比较 | 持续写入不形成无间隔 CLI 链；计时不重建圆环，交互回归通过 |
 | Tests/AIUsageTests；windows/AIUsage.Core.Tests；Tests/Fixtures/shared | 扩展既有假 CLI、临时文件、StoreGate/DelayedProvider 与共享 fixture，检查工作次数和结果 | 对应模块 | 性能行为可重复验证，不读取真实账户资料 |
 | SettingsView.swift；docs/changelog；CHANGELOG.md；必要的 DEVELOPMENT 刷新策略说明 | 仅在实施后记录实际行为，纠正文档中打开菜单立即刷新等旧描述 | 最终实现 | make verify 和事实审查通过 |
+
+## 实施与验证记录
+
+- 准备提交：091ec1f；实施前 make check-prepare 已通过。
+- 复用检查：搜索 load/refresh/enumerator/FileSystemWatcher/JSONDecoder；沿用既有 provider、IncrementalLineReader、JsonlReader、Store 的选择和代际机制、Windows 的 watcher 与绘图组件。仓库没有可复用的 macOS 文件事件元数据索引，因此新增 Services/FileChangeMonitor.swift；Windows 的 watcher 原先仅触发全量刷新，新增 Core/LogFileIndex.cs 接收既有 watcher 的路径失效通知，不增加第二套 Windows watcher。
+- 额度采用短缓存与进行中请求共享，未引入常驻连接。后台通过 loadUsingFileEvents()，独立 provider.load() 保留既有完整发现语义；事件尚未送达时的显式 fixture 读取仍正确。
+- 自动验证：make verify 通过（41 项流程测试，97 项 Swift 测试，1 项原有预览跳过，版本检查 1.2.10 / Build 14）；make windows-test 47 项通过。临时 XAML 字段声明配合真实 WinUI 引用进行 C# 类型编译通过；不能替代 XAML 编译和原生运行。
+- 本机 Windows 原生构建因 XAML 编译器未生成 output.json 未完成；Instruments、真实额度、UI 与 Windows 原生烟雾尚未验证。详情与后续结果记录在 docs/changelog/037-refresh-performance.md。
 
 ## 风险、假设与待决策项
 
@@ -92,6 +100,6 @@
 ## 完成定义
 
 - [ ] 根因和拆解与最终实现一致，所有验收标准均有证据或明确未验证说明。
-- [ ] 真实 Issue、唯一分支、JSON 和完整准备文档独立提交，make check-prepare 通过后才实施。
+- [x] 真实 Issue、唯一分支、JSON 和完整准备文档独立提交，make check-prepare 通过后才实施。
 - [ ] 必要测试、构建和审查已通过，About/变更记录/版本配置一致。
 - [ ] 交付列出实际测量结果及未验证项，避免声称静态分析已经证实 CPU 占用或改善幅度。
