@@ -4,7 +4,7 @@
 
 - Issue：https://github.com/YuSec2021/ai-usage-display/issues/48
 - 类型：`type/bug`
-- 状态：已实施，待 CI 与人工验收；用户已授权创建 Issue 并实施。
+- 状态：已实施，自动门禁通过，待代码审查与人工性能采样；用户已授权创建 Issue 并实施。
 - 工作分支：codex/issue-48-refresh-performance（已核对本地及远程无其他 #48 工作分支）。
 - 负责人：YuSec2021 / Codex
 - 设计或产出文档：N/A — bug 类型使用下方四行根因与模块拆解。
@@ -48,18 +48,18 @@
 
 ## 验收标准
 
-- [ ] 假时钟推进多个后台周期，在额度缓存有效且日志未变化时，无新增 CLI 调用与全量目录枚举；手动刷新可按既定额度策略获取新样本。
-- [ ] Codex 额度缓存采用明确的短 TTL（60 秒），与 5 小时/7 天的 quota reset 时间分离；并发请求共享正在进行的查询。缓存命中保留原采样时间，失败采用有界退避且不伪装为新样本。
+- [x] 假时钟推进多个后台周期，在额度缓存有效且日志未变化时，无新增 CLI 调用与全量目录枚举；手动刷新可按既定额度策略获取新样本。
+- [x] Codex 额度缓存采用明确的短 TTL（60 秒），与 5 小时/7 天的 quota reset 时间分离；并发请求共享正在进行的查询。缓存命中保留原采样时间，失败采用有界退避且不伪装为新样本。
 - [ ] 日志事件更新 dirty 文件集合；创建、删除、重命名、目录稍后出现及 watcher 溢出可恢复，不丢失最终更新，不触发其他 provider 的 CLI。
-- [ ] Claude 额度快照变化更新窗口而不枚举 transcript；跨日及七日窗口推进仍裁剪历史并更新 todayTokens。
-- [ ] 相同 provider 结果不重新发布 snapshots/history；后台无变化不触发菜单栏刷新动画。手动刷新及错误状态仍可观察。
-- [ ] 打开已有菜单不自动触发全量采集；图像按实际绘制输入缓存并有界存储，模式、provider 顺序、过期状态等变化正确失效。辅助说明仍保留准确百分比。
+- [x] Claude 额度快照变化更新窗口而不枚举 transcript；跨日及七日窗口推进仍裁剪历史并更新 todayTokens。
+- [x] 相同 provider 结果不重新发布 snapshots/history；后台无变化不触发菜单栏刷新动画。手动刷新及错误状态仍可观察。
+- [x] 打开已有菜单不自动触发全量采集；图像按实际绘制输入缓存并有界存储，模式、provider 顺序、过期状态等变化正确失效。辅助说明仍保留准确百分比。
 - [ ] Windows 5 秒时钟更新仅修改显示文案；窗口未变化时不 Clear/Build/Resize。provider 选择、顺序、主题或 DPI 变化仍正确更新布局和绘图。
 - [ ] Windows 连续事件具有最短执行间隔与最大等待时间，避免 trailing debounce 无限推迟；运行中查询最多共享一个，结束后按 dirty 集合合并处理。
 - [ ] MiniMax 初次识别 quota 缓存后使用索引和变更事件；无变化周期不列举 Cache_Data；缓存淘汰、替换或部分写入时仍能发现新样本或保留正确 stale 状态。
-- [ ] 热点逐行解码复用 actor 内 JSONDecoder；避免跨 actor 共享非隔离可变解析器，保留格式宽容和原有去重逻辑。
-- [ ] 全部现有 fixture 结果保持一致；补充以上行为的回归检查，通过 make verify、make windows-test 与 Windows 原生构建/烟雾检查，未能执行的项目单独记录。
-- [ ] About、编号变更记录、双索引和 CHANGELOG Unreleased 与最终行为一致，开发分支不升版。
+- [x] 热点逐行解码复用 actor 内 JSONDecoder；避免跨 actor 共享非隔离可变解析器，保留格式宽容和原有去重逻辑。
+- [x] 全部现有 fixture 结果保持一致；补充以上行为的回归检查，通过 make verify、make windows-test 与 Windows 原生构建/烟雾检查，未能执行的项目单独记录。
+- [x] About、编号变更记录、双索引和 CHANGELOG Unreleased 与最终行为一致，开发分支不升版。
 
 ## 模块拆解
 
@@ -80,7 +80,8 @@
 - 复用检查：搜索 load/refresh/enumerator/FileSystemWatcher/JSONDecoder；沿用既有 provider、IncrementalLineReader、JsonlReader、Store 的选择和代际机制、Windows 的 watcher 与绘图组件。仓库没有可复用的 macOS 文件事件元数据索引，因此新增 Services/FileChangeMonitor.swift；Windows 的 watcher 原先仅触发全量刷新，新增 Core/LogFileIndex.cs 接收既有 watcher 的路径失效通知，不增加第二套 Windows watcher。
 - 额度采用短缓存与进行中请求共享，未引入常驻连接。后台通过 loadUsingFileEvents()，独立 provider.load() 保留既有完整发现语义；事件尚未送达时的显式 fixture 读取仍正确。
 - 自动验证：make verify 通过（41 项流程测试，97 项 Swift 测试，1 项原有预览跳过，版本检查 1.2.10 / Build 14）；make windows-test 47 项通过。临时 XAML 字段声明配合真实 WinUI 引用进行 C# 类型编译通过；不能替代 XAML 编译和原生运行。
-- 本机 Windows 原生构建因 XAML 编译器未生成 output.json 未完成；Instruments、真实额度、UI 与 Windows 原生烟雾尚未验证。详情与后续结果记录在 docs/changelog/037-refresh-performance.md。
+- 本机 Windows 原生构建受 XAML 编译器限制；随后提交 8454ec3 的 CI 已通过 Apple Silicon / Intel 双架构验证（run 46401305294），以及 Windows x64 原生构建、打包和 smoke（run 46401305366）。PR：https://github.com/YuSec2021/ai-usage-display/pull/49。
+- Instruments、真实额度与人工 UI 尚未验证；未声称 CPU 改善百分比。详情与后续结果记录在 docs/changelog/037-refresh-performance.md。
 
 ## 风险、假设与待决策项
 
@@ -99,7 +100,7 @@
 
 ## 完成定义
 
-- [ ] 根因和拆解与最终实现一致，所有验收标准均有证据或明确未验证说明。
+- [x] 根因和拆解与最终实现一致，所有验收标准均有证据或明确未验证说明。
 - [x] 真实 Issue、唯一分支、JSON 和完整准备文档独立提交，make check-prepare 通过后才实施。
-- [ ] 必要测试、构建和审查已通过，About/变更记录/版本配置一致。
-- [ ] 交付列出实际测量结果及未验证项，避免声称静态分析已经证实 CPU 占用或改善幅度。
+- [x] 必要自动测试和构建已通过，About/变更记录/版本配置一致；代码审查与人工性能采样待维护者验收。
+- [x] 交付列出实际测量结果及未验证项，避免声称静态分析已经证实 CPU 占用或改善幅度。

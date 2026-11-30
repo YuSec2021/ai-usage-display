@@ -23,10 +23,11 @@
 - 新增假 CLI 并发/缓存/失败退避、相同数据发布、圆环图像复用、真实 FSEvents 增量索引、晚创建目录/重命名/删除/原子替换测试；全部 provider 使用临时 fixture，不读取真实日志或凭证。
 - Swift 最新相关测试：97 项、1 项按既有配置跳过、0 失败；Windows Core 最新相关测试：47 项、0 失败。`make verify` 已通过：41 项流程测试、97 项 Swift 测试（1 项原有预览跳过）、构建后版本检查通过。
 - 使用临时 XAML 字段声明和真实 WinUI 引用完成全部 Windows C# 源码类型编译（0 警告、0 错误），该检查不代替真实 XAML 编译。
-- macOS 上尝试 Windows 原生构建，依赖恢复成功，但 WinUI XAML 编译器未生成 output.json；该尝试不构成 Windows 原生构建或运行验收。
+- macOS 上尝试 Windows 原生构建时，WinUI XAML 编译器未生成 output.json；随后原生 Windows CI 已通过构建、打包、解压便携包、托盘与 collector 烟雾检查。
+- [PR #49](https://github.com/YuSec2021/ai-usage-display/pull/49) 首轮 CI：提交 8454ec3 的 [Apple Silicon / Intel 双架构检查](https://github.com/YuSec2021/ai-usage-display/actions/runs/46401305294)与 [Windows x64 原生验证](https://github.com/YuSec2021/ai-usage-display/actions/runs/46401305366)均成功。后续文档补记提交以各自 CI 状态为准。
 
 ## 未验证与发布
 
-未运行 Instruments/Windows CPU 性能对比，未读取真实额度、未进行真实菜单/Windows 浮窗交互或原生 Windows 构建烟雾验收。尚不能宣称具体 CPU 降幅。原生组件预览仍按既有 GPU 配置跳过。FSEvents 注册失败时回退到周期发现；该降级路径仍会枚举目录。
+未运行 Instruments/Windows CPU 性能对比，未读取真实额度、未进行真实菜单/Windows 浮窗人工交互验收；Windows 匿名 fixture 的原生构建与烟雾已由 CI 验证。尚不能宣称具体 CPU 降幅。原生组件预览仍按既有 GPU 配置跳过。FSEvents 注册失败时回退到周期发现；该降级路径仍会枚举目录。
 
 开发分支保留 1.2.10（Build 14）；不替换已安装应用。后续通过 PR 与既有 Automatic release 流程发布，不直接合并 main、升版或覆盖 Tag。
