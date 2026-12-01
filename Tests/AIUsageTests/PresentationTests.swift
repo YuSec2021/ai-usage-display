@@ -4,6 +4,16 @@ import AppKit
 @testable import AIUsage
 
 final class PresentationTests: XCTestCase {
+    @MainActor
+    func testMenuBarImageReusesOnlyIdenticalDrawingInputs() throws {
+        let first = snapshot(fiveHour: 42)
+        let image = try XCTUnwrap(MenuBarRingImage.make(snapshots: [first]))
+        var newer = first
+        newer.observedAt = first.observedAt.addingTimeInterval(1)
+        XCTAssertTrue(image === MenuBarRingImage.make(snapshots: [newer]))
+        XCTAssertFalse(image === MenuBarRingImage.make(snapshots: [snapshot(fiveHour: 43)]))
+        XCTAssertFalse(image === MenuBarRingImage.make(snapshots: [first], showsProgress: false))
+    }
     private func snapshot(
         _ provider: ProviderID = .codex,
         fiveHour: Double? = 37,

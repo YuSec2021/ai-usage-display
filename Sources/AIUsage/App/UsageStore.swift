@@ -18,11 +18,12 @@ final class UsageStore: ObservableObject {
     private var pendingProviders: Set<ProviderID> = []
     private var refreshGeneration = 0
     private var refreshTask: Task<Void, Never>?
-    private var claudeSnapshotMonitorTask: Task<Void, Never>?
+    private var sourceRefreshTask: Task<Void, Never>?
+    private var sourceMonitors: [ProviderID: (roots: [URL], monitor: FileChangeMonitor)] = [:]
     private var lastClaudeDataModificationDate: Date?
 
     init(
-        codexProvider: any UsageProvider = CodexUsageProvider(rateLimitReader: { await CodexRateLimitClient().read() }),
+        codexProvider: any UsageProvider = CodexUsageProvider(rateLimitReader: CodexRateLimitClient.reader()),
         claudeProvider: any UsageProvider = ClaudeUsageProvider(),
         kimiProvider: any UsageProvider = KimiUsageProvider(),
         miniMaxProvider: any UsageProvider = MiniMaxUsageProvider(),
@@ -118,32 +119,62 @@ final class UsageStore: ObservableObject {
         guard refreshTask == nil else { return }
         lastClaudeDataModificationDate = claudeModificationDate()
         refreshTask = Task { [weak self] in
-            await self?.refresh()
+            await self?.refresh(showsProgress: false)
             while !Task.isCancelled {
                 let storedInterval = self?.defaults.integer(forKey: "refresh.interval") ?? 0
                 let seconds = storedInterval == 0 ? 30 : max(storedInterval, 15)
                 try? await Task.sleep(for: .seconds(seconds))
                 guard !Task.isCancelled else { break }
-                await self?.refresh()
+                await self?.refresh(showsProgress: false)
             }
         }
-        claudeSnapshotMonitorTask = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2))
-                guard !Task.isCancelled else { break }
-                await self?.refreshClaudeIfSnapshotChanged()
+        let sources: [ProviderID: [URL]] = [
+            .codex: [ProviderPaths.codexDirectory],
+            .claudeCode: [ProviderPaths.claudeDirectory, ProviderPaths.applicationSupport,
+                          ProviderPaths.claudeDesktopUsageHistory.deletingLastPathComponent()],
+            .kimiCode: [ProviderPaths.kimiDirectory] + ProviderPaths.kimiDesktopLogURLs.map { $0.deletingLastPathComponent() },
+            .miniMax: [ProviderPaths.miniMaxDesktopCacheDirectory]
+        ]
+        for (id, roots) in sources {
+            let canonical = roots.map { $0.standardizedFileURL.resolvingSymlinksInPath() }
+            sourceMonitors[id] = (canonical, FileChangeMonitor(roots: canonical) { [weak self] in
+                Task { @MainActor [weak self] in self?.scheduleSourceRefresh() }
+            })
+        }
+    }
+
+    private func scheduleSourceRefresh() {
+        guard sourceRefreshTask == nil else { return }
+        let generation = refreshGeneration
+        sourceRefreshTask = Task { [weak self] in
+            // Fixed window rather than trailing debounce: continuous writes cannot starve it.
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let self else { return }
+            var dirty: Set<ProviderID> = []
+            for (id, source) in sourceMonitors {
+                let events = source.monitor.consume()
+                if events.rescan || events.paths.contains(where: { path in
+                    source.roots.contains { path == $0.path || path.hasPrefix($0.path + "/") || $0.path.hasPrefix(path + "/") }
+                }) { dirty.insert(id) }
             }
+            await refresh(providers: dirty, showsProgress: false)
+            guard generation == refreshGeneration else { return }
+            sourceRefreshTask = nil
+            // Events delivered while load() was running remain in each monitor.
+            if sourceMonitors.values.contains(where: { $0.monitor.hasPendingEvents }) { scheduleSourceRefresh() }
         }
     }
 
     func stop() {
         refreshGeneration += 1
         pendingProviders.removeAll()
+        loading = false
         isRefreshing = false
         refreshTask?.cancel()
         refreshTask = nil
-        claudeSnapshotMonitorTask?.cancel()
-        claudeSnapshotMonitorTask = nil
+        sourceRefreshTask?.cancel()
+        sourceRefreshTask = nil
+        sourceMonitors.removeAll()
     }
 
     func restart() {
@@ -151,14 +182,21 @@ final class UsageStore: ObservableObject {
         start()
     }
 
-    func refresh(providers requested: Set<ProviderID> = Set(ProviderID.allCases)) async {
+    private var loading = false
+
+    func refresh(providers requested: Set<ProviderID> = Set(ProviderID.allCases), showsProgress: Bool = true) async {
+        guard !requested.isEmpty else { return }
         pendingProviders.formUnion(requested)
         clearDeselectedProviders()
-        guard !isRefreshing else { return }
-        isRefreshing = true
+        if showsProgress, !isRefreshing { isRefreshing = true }
+        guard !loading else { return }
+        loading = true
         let generation = refreshGeneration
         defer {
-            if generation == refreshGeneration { isRefreshing = false }
+            if generation == refreshGeneration {
+                loading = false
+                if isRefreshing { isRefreshing = false }
+            }
         }
 
         while !pendingProviders.isEmpty, generation == refreshGeneration, !Task.isCancelled {
@@ -167,7 +205,7 @@ final class UsageStore: ObservableObject {
 
             await withTaskGroup(of: ProviderResult.self) { group in
                 for id in active {
-                    if let provider = providers[id] { group.addTask { await provider.load() } }
+                    if let provider = providers[id] { group.addTask { await provider.loadUsingFileEvents() } }
                 }
 
                 for await result in group {
@@ -188,18 +226,22 @@ final class UsageStore: ObservableObject {
 
     private func clearDeselectedProviders() {
         for provider in ProviderID.allCases where !selectedProviders.contains(provider) {
-            snapshots[provider] = .empty(provider, availability: .waitingForFirstSample)
-            history.removeAll { $0.provider == provider }
+            let empty = UsageSnapshot.empty(provider, availability: .waitingForFirstSample)
+            if snapshots[provider] != empty { snapshots[provider] = empty }
+            if history.contains(where: { $0.provider == provider }) { history.removeAll { $0.provider == provider } }
         }
     }
 
     private func apply(_ result: ProviderResult) {
         let id = result.snapshot.provider
-        snapshots[id] = result.snapshot
-        history.removeAll { $0.provider == id }
-        history.append(contentsOf: result.dailyUsage)
-        history.sort { $0.date < $1.date }
-        lastRefresh = Date()
+        let snapshotChanged = snapshots[id] != result.snapshot
+        let nextHistory = (history.filter { $0.provider != id } + result.dailyUsage).sorted {
+            $0.date == $1.date ? $0.provider.rawValue < $1.provider.rawValue : $0.date < $1.date
+        }
+        let historyChanged = history != nextHistory
+        if snapshotChanged { snapshots[id] = result.snapshot }
+        if historyChanged { history = nextHistory }
+        if snapshotChanged || historyChanged { lastRefresh = Date() }
     }
 
     func refreshClaudeIfSnapshotChanged() async {

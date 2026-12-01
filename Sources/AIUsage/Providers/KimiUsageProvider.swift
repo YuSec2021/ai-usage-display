@@ -8,6 +8,7 @@ actor KimiUsageProvider: UsageProvider {
     private let calendar: Calendar
     private let rateLimitLoader: @Sendable () async -> KimiRateLimitSample?
     private let now: @Sendable () -> Date
+    private let fileIndex: UsageFileIndex
     private var fileStates: [URL: KimiFileState] = [:]
     private var desktopLogStates: [URL: KimiDesktopLogState] = [:]
     private let initialDesktopLogTailBytes: UInt64 = 1_048_576
@@ -24,9 +25,15 @@ actor KimiUsageProvider: UsageProvider {
         self.calendar = calendar
         self.rateLimitLoader = rateLimitLoader ?? { await KimiUsageAPI.load() }
         self.now = now
+        self.fileIndex = UsageFileIndex(roots: [rootDirectory.appendingPathComponent("sessions")],
+            accepts: { $0.lastPathComponent == "wire.jsonl" })
     }
 
-    func load() async -> ProviderResult {
+    func load() async -> ProviderResult { await load(forceScan: true) }
+
+    func loadUsingFileEvents() async -> ProviderResult { await load(forceScan: false) }
+
+    private func load(forceScan: Bool) async -> ProviderResult {
         let fileManager = FileManager.default
         async let remoteRateLimits = rateLimitLoader()
         let desktopUsage = loadDesktopUsage(fileManager: fileManager)
@@ -39,7 +46,8 @@ actor KimiUsageProvider: UsageProvider {
             )
         }
 
-        let files = hasCodeDirectory ? wireFiles(fileManager: fileManager) : []
+        let indexed = fileIndex.files(forceScan: forceScan)
+        let files = indexed.map(\.url)
         guard !files.isEmpty || desktopUsage != nil || rateLimits != nil else {
             return ProviderResult(
                 snapshot: .empty(id, availability: .waitingForFirstSample),
@@ -56,11 +64,9 @@ actor KimiUsageProvider: UsageProvider {
         let fileSet = Set(files)
         fileStates = fileStates.filter { fileSet.contains($0.key) }
 
-        let metadataByFile = Dictionary(
-            uniqueKeysWithValues: files.compactMap { url in
-                fileMetadata(url).map { (url, $0) }
-            }
-        )
+        let metadataByFile = Dictionary(uniqueKeysWithValues: indexed.map {
+            ($0.url, KimiFileMetadata(size: $0.size, modifiedAt: $0.modifiedAt))
+        })
         let newestFile = files.max {
             (metadataByFile[$0]?.modifiedAt ?? .distantPast)
                 < (metadataByFile[$1]?.modifiedAt ?? .distantPast)
@@ -315,29 +321,6 @@ actor KimiUsageProvider: UsageProvider {
         }
         state.legacyRecords[messageID] = KimiUsageSample(date: date, usage: usage)
         return true
-    }
-
-    private func wireFiles(fileManager: FileManager) -> [URL] {
-        let sessions = rootDirectory.appendingPathComponent("sessions", isDirectory: true)
-        guard let enumerator = fileManager.enumerator(
-            at: sessions,
-            includingPropertiesForKeys: [
-                .isRegularFileKey,
-                .contentModificationDateKey,
-                .fileSizeKey
-            ],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return []
-        }
-
-        return enumerator.compactMap { item in
-            guard let url = item as? URL,
-                  url.lastPathComponent == "wire.jsonl" else {
-                return nil
-            }
-            return url
-        }
     }
 
     private func fileMetadata(_ url: URL) -> KimiFileMetadata? {

@@ -9,6 +9,8 @@ actor CodexUsageProvider: UsageProvider {
     private let now: @Sendable () -> Date
     private var fileStates: [URL: FileState] = [:]
     private let initialTailBytes = 1_048_576
+    private let fileIndex: UsageFileIndex
+    private let decoder = JSONDecoder()
 
     init(
         rootDirectory: URL = ProviderPaths.codexDirectory,
@@ -20,11 +22,22 @@ actor CodexUsageProvider: UsageProvider {
         self.calendar = calendar
         self.rateLimitReader = rateLimitReader
         self.now = now
+        self.fileIndex = UsageFileIndex(roots: ["sessions", "archived_sessions"].map {
+            rootDirectory.appendingPathComponent($0, isDirectory: true)
+        }, accepts: { $0.pathExtension == "jsonl" })
     }
 
-    func load() async -> ProviderResult {
+    func load() async -> ProviderResult { await load(forceScan: true) }
+
+    func loadUsingFileEvents() async -> ProviderResult { await load(forceScan: false) }
+
+    private func load(forceScan: Bool) async -> ProviderResult {
         let fileManager = FileManager.default
-        let files = jsonlFiles(fileManager: fileManager)
+        let indexed = fileIndex.files(forceScan: forceScan)
+        let files = indexed.map(\.url)
+        let metadataByFile = Dictionary(uniqueKeysWithValues: indexed.map {
+            ($0.url, FileMetadata(size: $0.size, modifiedAt: $0.modifiedAt))
+        })
         let currentDate = now()
 
         let cutoff = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: currentDate)) ?? .distantPast
@@ -32,11 +45,11 @@ actor CodexUsageProvider: UsageProvider {
         fileStates = fileStates.filter { fileSet.contains($0.key) }
 
         let newestFile = files.max {
-            (fileMetadata($0)?.modifiedAt ?? .distantPast) < (fileMetadata($1)?.modifiedAt ?? .distantPast)
+            (metadataByFile[$0]?.modifiedAt ?? .distantPast) < (metadataByFile[$1]?.modifiedAt ?? .distantPast)
         }
 
         for file in files {
-            guard let metadata = fileMetadata(file) else { continue }
+            guard let metadata = metadataByFile[file] else { continue }
             let existing = fileStates[file]
             if existing == nil, file != newestFile, metadata.modifiedAt < cutoff { continue }
             guard existing?.size != metadata.size || existing?.modifiedAt != metadata.modifiedAt else { continue }
@@ -53,13 +66,14 @@ actor CodexUsageProvider: UsageProvider {
         let latest = events.filter { $0.event.rateLimits?.hasUsage == true }.max { $0.date < $1.date }
             ?? events.max { $0.date < $1.date }
 
-        let liveWindows = Self.makeWindows(await rateLimitReader())
+        let liveLimits = await rateLimitReader()
+        let liveWindows = Self.makeWindows(liveLimits)
         guard latest != nil || !liveWindows.isEmpty else {
             let availability: ProviderAvailability = !fileManager.fileExists(atPath: rootDirectory.path)
                 ? .cliNotInstalled : files.isEmpty ? .waitingForFirstSample : .unsupportedFormat
             return ProviderResult(snapshot: .empty(id, availability: availability), dailyUsage: [])
         }
-        let observedAt = liveWindows.isEmpty ? (latest?.date ?? currentDate) : currentDate
+        let observedAt = liveWindows.isEmpty ? (latest?.date ?? currentDate) : (liveLimits?.observedAt ?? currentDate)
 
         let snapshot = UsageSnapshot(
             provider: id,
@@ -95,7 +109,7 @@ actor CodexUsageProvider: UsageProvider {
 
     @discardableResult
     private func consume(_ line: Data, metadata: FileMetadata, state: inout FileState) -> Bool {
-        guard let envelope = try? JSONDecoder().decode(CodexEnvelope.self, from: line) else {
+        guard let envelope = try? decoder.decode(CodexEnvelope.self, from: line) else {
             return false
         }
         // A valid unrelated event is complete and must not be retained as a partial line.
@@ -127,28 +141,6 @@ actor CodexUsageProvider: UsageProvider {
             state.latest = LatestEvent(date: timestamp, event: event)
         }
         return true
-    }
-
-    private func jsonlFiles(fileManager: FileManager) -> [URL] {
-        ["sessions", "archived_sessions"].flatMap { name -> [URL] in
-            let directory = rootDirectory.appendingPathComponent(name, isDirectory: true)
-            guard let enumerator = fileManager.enumerator(
-                at: directory,
-                includingPropertiesForKeys: [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey],
-                options: [.skipsHiddenFiles]
-            ) else { return [] }
-            return enumerator.compactMap { item in
-                guard let url = item as? URL, url.pathExtension == "jsonl" else { return nil }
-                return url
-            }
-        }
-    }
-
-    private func fileMetadata(_ url: URL) -> FileMetadata? {
-        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
-              let size = values.fileSize,
-              let modifiedAt = values.contentModificationDate else { return nil }
-        return FileMetadata(size: UInt64(size), modifiedAt: modifiedAt)
     }
 
     private static func makeWindows(_ limits: CodexRateLimits?) -> [RateLimitWindow] {
@@ -261,6 +253,7 @@ struct CodexTokenValues: Decodable {
 struct CodexRateLimits: Decodable, Sendable {
     let primary: CodexRateWindow?
     let secondary: CodexRateWindow?
+    var observedAt: Date? = nil
 
     var hasUsage: Bool {
         primary?.usedPercent?.isFinite == true || secondary?.usedPercent?.isFinite == true

@@ -3,16 +3,47 @@ import Darwin
 
 /// Uses the installed CLI's own authentication. No credentials or conversations
 /// cross this stdio connection, and no thread/turn is created.
-struct CodexRateLimitClient: Sendable {
-    var executableURL: URL? = nil
-    var timeout: TimeInterval = 8
+actor CodexRateLimitClient {
+    let executableURL: URL?
+    let timeout: TimeInterval
+    private let uptime: @Sendable () -> TimeInterval
+    private var nextRead: TimeInterval = 0
+    private var failures = 0
+    private var cached: CodexRateLimits?
+    private var inFlight: Task<CodexRateLimits?, Never>?
+
+    init(executableURL: URL? = nil, timeout: TimeInterval = 8,
+         uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.executableURL = executableURL
+        self.timeout = timeout
+        self.uptime = uptime
+    }
+
+    nonisolated static func reader() -> @Sendable () async -> CodexRateLimits? {
+        let client = CodexRateLimitClient()
+        return { await client.read() }
+    }
 
     func read() async -> CodexRateLimits? {
-        guard let executable = executableURL ?? Self.findExecutable() else { return nil }
+        if let inFlight { return await inFlight.value ?? cached }
+        guard uptime() >= nextRead else { return cached }
+        guard let executable = executableURL ?? Self.findExecutable() else {
+            nextRead = uptime() + 60
+            return cached
+        }
         let timeout = self.timeout
-        return await Task.detached(priority: .utility) {
-            Self.read(executable: executable, timeout: timeout)
-        }.value
+        let task = Task.detached(priority: .utility) {
+            var result = Self.read(executable: executable, timeout: timeout)
+            result?.observedAt = Date()
+            return result
+        }
+        inFlight = task
+        let result = await task.value
+        inFlight = nil
+        if let result { cached = result; failures = 0 }
+        else { failures = min(failures + 1, 4) }
+        nextRead = uptime() + (failures == 0 ? 60 : min(30 * pow(2, Double(failures - 1)), 300))
+        return cached
     }
 
     private static func findExecutable() -> URL? {
@@ -70,6 +101,7 @@ struct CodexRateLimitClient: Sendable {
         var buffer = Data()
         var initialized = false
         var bytesRead = 0
+        let decoder = JSONDecoder()
         while ProcessInfo.processInfo.systemUptime < deadline {
             var descriptor = pollfd(fd: outputDescriptor, events: Int16(POLLIN), revents: 0)
             let remaining = deadline - ProcessInfo.processInfo.systemUptime
@@ -88,7 +120,7 @@ struct CodexRateLimitClient: Sendable {
             while let newline = buffer.firstIndex(of: 0x0A) {
                 let line = Data(buffer[..<newline])
                 buffer.removeSubrange(...newline)
-                guard let message = try? JSONDecoder().decode(Response.self, from: line), let id = message.id else { continue }
+                guard let message = try? decoder.decode(Response.self, from: line), let id = message.id else { continue }
                 if id == 0, !initialized {
                     guard !message.hasError, message.hasResult,
                           send(["method": "initialized", "params": [:]]),

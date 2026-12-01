@@ -3,9 +3,40 @@ using System.Text.Json;
 
 namespace AIUsage.Core;
 
-public sealed class CodexClient(Func<ProcessStartInfo?> command, TimeSpan? timeout = null)
+public sealed class CodexClient(Func<ProcessStartInfo?> command, TimeSpan? timeout = null, Func<double>? uptime = null)
 {
+    private readonly object gate = new();
+    private readonly Func<double> monotonic = uptime ?? (() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
+    private Task<IReadOnlyList<QuotaWindow>?>? inFlight;
+    private IReadOnlyList<QuotaWindow>? cached;
+    private double nextRead;
+    private int failures;
+    public DateTimeOffset? ObservedAt { get; private set; }
+
     public async Task<IReadOnlyList<QuotaWindow>?> ReadAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Task<IReadOnlyList<QuotaWindow>?> task;
+        lock (gate)
+        {
+            if (inFlight is { IsCompleted: false }) task = inFlight;
+            else if (monotonic() < nextRead) return cached;
+            else task = inFlight = Task.Run(async () =>
+            {
+                var result = await ReadFreshAsync(CancellationToken.None);
+                lock (gate)
+                {
+                    if (result is { Count: > 0 }) { cached = result; ObservedAt = DateTimeOffset.UtcNow; failures = 0; }
+                    else failures = Math.Min(failures + 1, 4);
+                    nextRead = monotonic() + (failures == 0 ? 60 : Math.Min(30 * Math.Pow(2, failures - 1), 300));
+                    return cached;
+                }
+            });
+        }
+        return await task.WaitAsync(cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<QuotaWindow>?> ReadFreshAsync(CancellationToken cancellationToken)
     {
         var start = command();
         if (start is null) return null;

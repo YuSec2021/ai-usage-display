@@ -78,8 +78,8 @@ struct SettingsView: View {
                             "Released: updates the login item when the app moves, preventing an older copy from launching."
                         ))
                         Text(L10n.text(
-                            "本次构建：修复自动版本 PR 在跨架构 Runner 上因 XcodeGen 版本元数据差异导致的发布契约误报，并调整 Release 工作流先验证 Tag 提交再重新生成工程；保留 Windows 浮窗轮廓与单托盘优化、双平台自动发布及共享用量 fixture 一致性验证。",
-                            "This build: fixes release-PR contract false failures caused by cross-runner XcodeGen metadata drift and verifies tagged checkouts before regenerating Xcode projects in Release CI, alongside the Windows floating-dock refinements, dual-platform releases, and shared usage fixture parity."
+                            "本次构建：Codex 额度查询增加短缓存与请求合并，后台历史读取使用文件事件索引；移除 Claude 两秒轮询和打开菜单时的全量刷新，相同数据不重复发布，菜单栏复用圆环图像。Windows 保留圆环和页面控件，合并文件事件并限制连续刷新。",
+                            "This build: caches and coalesces Codex quota queries, indexes background history reads with file events, removes Claude's two-second polling and full refresh on menu opening, publishes only changed data, and reuses menu-bar ring images. Windows retains ring and page controls, coalesces file events, and bounds consecutive refreshes."
                         ))
                     }
                     .font(.callout)

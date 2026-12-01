@@ -2,6 +2,49 @@ import XCTest
 @testable import AIUsage
 
 final class CodexRateLimitClientTests: XCTestCase {
+    func testConcurrentAndCachedReadsLaunchOnceAndKeepObservationTime() async throws {
+        let marker = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: marker) }
+        let url = try executable("""
+        printf x >> '\(marker.path)'
+        IFS= read -r request
+        printf '%s\\n' '{"id":0,"result":{}}'
+        IFS= read -r notification
+        IFS= read -r request
+        sleep 0.1
+        printf '%s\\n' '{"id":1,"result":{"rateLimits":{"primary":{"usedPercent":17,"windowDurationMins":300}}}}'
+        """)
+        let clock = RateLimitTestClock()
+        let client = CodexRateLimitClient(executableURL: url, uptime: { clock.value })
+        async let first = client.read()
+        async let concurrent = client.read()
+        let (a, b) = await (first, concurrent)
+        let cached = await client.read()
+        XCTAssertEqual(a?.primary?.usedPercent, 17)
+        XCTAssertEqual(a?.observedAt, b?.observedAt)
+        XCTAssertEqual(a?.observedAt, cached?.observedAt)
+        XCTAssertNotNil(a?.observedAt)
+        XCTAssertEqual(try Data(contentsOf: marker).count, 1)
+        clock.advance(61)
+        _ = await client.read()
+        XCTAssertEqual(try Data(contentsOf: marker).count, 2)
+    }
+
+    func testFailureBackoffDoesNotRepeatedlyLaunchCLI() async throws {
+        let marker = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: marker) }
+        let url = try executable("printf x >> '\(marker.path)'\nexit 1")
+        let clock = RateLimitTestClock()
+        let client = CodexRateLimitClient(executableURL: url, uptime: { clock.value })
+        _ = await client.read()
+        _ = await client.read()
+        XCTAssertEqual(try Data(contentsOf: marker).count, 1)
+        clock.advance(31)
+        _ = await client.read()
+        clock.advance(31)
+        _ = await client.read()
+        XCTAssertEqual(try Data(contentsOf: marker).count, 2)
+    }
     private func executable(_ script: String) throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -68,4 +111,11 @@ final class CodexRateLimitClientTests: XCTestCase {
         XCTAssertNil(timedOut)
         XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 2)
     }
+}
+
+private final class RateLimitTestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var seconds: TimeInterval = 1000
+    var value: TimeInterval { lock.lock(); defer { lock.unlock() }; return seconds }
+    func advance(_ amount: TimeInterval) { lock.lock(); defer { lock.unlock() }; seconds += amount }
 }

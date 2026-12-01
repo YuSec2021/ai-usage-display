@@ -12,6 +12,27 @@ namespace AIUsage.Windows;
 
 internal static class RingView
 {
+    private sealed record Drawing(ProviderId Provider, double? Fraction, bool Stale, double Size, bool Dock, bool Dark);
+    private static Drawing Key(UsageSnapshot snapshot, double size, bool dock, bool dark) =>
+        new(snapshot.Provider, snapshot.FiveHour(DateTimeOffset.UtcNow)?.Fraction,
+            snapshot.IsStale(DateTimeOffset.UtcNow), size, dock, dark);
+
+    public static void Update(Grid root, UsageSnapshot snapshot, double size, bool dockStyle = false, bool darkTheme = false)
+    {
+        var key = Key(snapshot, size, dockStyle, darkTheme);
+        if (!Equals(root.Tag, key))
+        {
+            var replacement = Create(snapshot, size, dockStyle: dockStyle, darkTheme: darkTheme);
+            root.Children.Clear();
+            while (replacement.Children.Count > 0)
+            {
+                var child = replacement.Children[0]; replacement.Children.RemoveAt(0); root.Children.Add(child);
+            }
+            root.Tag = key;
+        }
+        AutomationProperties.SetName(root, snapshot.Provider.Name() + "，5 小时额度圆环，" + snapshot.Status(DateTimeOffset.UtcNow));
+        if (!dockStyle) ToolTipService.SetToolTip(root, snapshot.Provider.Name() + " · " + snapshot.Status(DateTimeOffset.UtcNow));
+    }
     public static SolidColorBrush Brush(string hex, byte alpha = 255)
     {
         hex = hex.TrimStart('#');
@@ -22,6 +43,7 @@ internal static class RingView
         bool dockStyle = false, bool darkTheme = false)
     {
         var root = new Grid { Width = size, Height = size, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        root.Tag = Key(snapshot, size, dockStyle, darkTheme);
         var now = DateTimeOffset.UtcNow;
         var quota = snapshot.FiveHour(now);
         var stale = snapshot.IsStale(now);

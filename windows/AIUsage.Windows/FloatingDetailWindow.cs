@@ -22,6 +22,7 @@ public sealed partial class FloatingDetailWindow : Window, IDisposable
     private readonly Action onPointerExited;
     private readonly Action onDismissRequested;
     private UsageSnapshot? currentSnapshot;
+    private (ProviderId Provider, double? Fraction, string Color)? lastDrawing;
     private double currentFraction;
     private bool menuOpen;
     private bool hiding;
@@ -160,6 +161,13 @@ public sealed partial class FloatingDetailWindow : Window, IDisposable
         var now = DateTimeOffset.UtcNow;
         var quota = snapshot.FiveHour(now);
         var color = FloatingPresentation.RingColor(snapshot, now);
+        var drawing = (snapshot.Provider, quota?.Fraction, color);
+        if (lastDrawing == drawing)
+        {
+            UpdateClock(snapshot, now);
+            return;
+        }
+        lastDrawing = drawing;
         providerTitle.Text = snapshot.Provider.Name();
         avatarIcon.UriSource = new Uri("ms-appx:///Assets/" + snapshot.Provider.Logo() + ".png");
         avatarIcon.Opacity = quota is null ? 0.72 : 0.84;
@@ -169,10 +177,15 @@ public sealed partial class FloatingDetailWindow : Window, IDisposable
         quotaFill.Background = RingView.Brush(color);
         UpdateProgressWidth();
 
+        UpdateClock(snapshot, now);
+        ApplyThemePalette();
+    }
+
+    private void UpdateClock(UsageSnapshot snapshot, DateTimeOffset now)
+    {
         resetLabel.Text = FloatingPresentation.FormatResetCountdown(snapshot, now);
         updatedLabel.Text = FloatingPresentation.FormatUpdatedAge(snapshot, now);
         AutomationProperties.SetName(card, $"{snapshot.Provider.Name()} 5 小时额度详情，{resetLabel.Text}，{updatedLabel.Text}");
-        ApplyThemePalette();
     }
 
     internal void Reposition(PopoverPlacement placement, double scale)

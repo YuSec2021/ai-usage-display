@@ -33,6 +33,7 @@ internal sealed class TrayIcons : IDisposable
     private IReadOnlyList<UsageSnapshot> current = [];
     private nint iconHandle;
     private bool registered;
+    private string? lastTip;
     public int Count => registered ? 1 : 0;
 
     public TrayIcons(nint window, Action<ProviderId?> show, Action toggle, Action refresh, Action exit, Func<bool> floatingVisible, bool isolated = false)
@@ -48,10 +49,12 @@ internal sealed class TrayIcons : IDisposable
     {
         current = snapshots;
         var tip = snapshots.Count > 0 ? $"AI Usage · {snapshots.Count} 个模型监控中" : "AI Usage";
+        if (registered && lastTip == tip) return;
         if (iconHandle == 0) iconHandle = LoadAppIcon();
         var data = Data(iconHandle, tip);
         if (Shell_NotifyIconW(registered ? 1u : 0u, ref data))
         {
+            lastTip = tip;
             if (!registered)
             {
                 registered = true;

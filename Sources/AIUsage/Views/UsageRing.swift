@@ -53,8 +53,22 @@ struct UsageRing: View {
 
 @MainActor
 enum MenuBarRingImage {
+    private struct Drawing: Equatable {
+        let provider: ProviderID
+        let usage: Double?
+        let stale: Bool
+    }
+    @MainActor private static var cached: (items: [Drawing], progress: Bool, image: NSImage)?
+
+    @MainActor
     static func make(snapshots: [UsageSnapshot], showsProgress: Bool = true, fiveHourOnly: Bool = false) -> NSImage? {
         guard !snapshots.isEmpty else { return nil }
+        let drawings = snapshots.map {
+            Drawing(provider: $0.provider,
+                usage: (fiveHourOnly ? $0.fiveHourWindow() : $0.primaryQuotaWindow())?.usedPercentage,
+                stale: $0.availability.isStale)
+        }
+        if let cached, cached.items == drawings, cached.progress == showsProgress { return cached.image }
         let size: CGFloat = 22
         let spacing: CGFloat = 5
         let items = snapshots.map { snapshot in
@@ -89,6 +103,7 @@ enum MenuBarRingImage {
             return true
         }
         image.isTemplate = true
+        cached = (drawings, showsProgress, image)
         return image
     }
 }

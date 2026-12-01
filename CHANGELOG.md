@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reduce redundant background work with cached/coalesced Codex quota reads, event-backed log and MiniMax cache indexes, change-only publication and menu-bar image reuse. Remove Claude's two-second polling and refresh-on-menu-open; retain Windows controls and coalesce provider-specific file events with bounded refresh cadence. (#48)
+
 ## 1.2.10 — 2026-11-27
 
 - Fix automated release PR contract validation across macOS runners with differing XcodeGen versions by allowing and normalizing known XcodeGen metadata (`LastUpgradeCheck`, `LastUpgradeVersion`, and default `buildArchitectures = "Automatic"`) in `project.pbxproj` and `AIUsage.xcscheme` while still rejecting any tampering, and verify tagged checkouts before regenerating the project in `release.yml`. (#45)

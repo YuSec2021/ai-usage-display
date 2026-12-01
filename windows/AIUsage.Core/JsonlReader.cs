@@ -13,9 +13,9 @@ public sealed class JsonlReader
     public JsonlReader(int initialBytes = 16 * 1024 * 1024, int maximumLine = 1024 * 1024)
     { this.initialBytes = initialBytes; this.maximumLine = maximumLine; }
 
-    public JsonlBatch Read(string path)
+    public JsonlBatch Read(string path, FileInfo? cachedMetadata = null)
     {
-        var metadata = new FileInfo(path);
+        var metadata = cachedMetadata ?? new FileInfo(path);
         cursors.TryGetValue(path, out var previous);
         var reset = previous is null || metadata.Length < previous.Offset || metadata.CreationTimeUtc.Ticks != previous.Created ||
             (metadata.Length == previous.Length && metadata.LastWriteTimeUtc.Ticks != previous.Written);
