@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.2.11 — 2026-12-01
+
 - Reduce redundant background work with cached/coalesced Codex quota reads, event-backed log and MiniMax cache indexes, change-only publication and menu-bar image reuse. Remove Claude's two-second polling and refresh-on-menu-open; retain Windows controls and coalesce provider-specific file events with bounded refresh cadence. (#48)
 
 ## 1.2.10 — 2026-11-27
