@@ -1,6 +1,6 @@
 # 使用指南
 
-[返回首页](../README.md) · [隐私说明](../PRIVACY.md)
+[返回首页](../README.md) · [隐私说明](../PRIVACY.md) · [Kimi Code 菜单栏用量](guides/kimi-code-usage-menu-bar.md) · [Claude Code 菜单栏用量](guides/claude-code-usage-menu-bar.md) · [无需 API Key 的本地用量](guides/local-usage-without-api-key.md)
 
 ## 外观与菜单栏
 
@@ -10,7 +10,7 @@
 
 ## Codex
 
-Codex 的额度通过本机已登录的 `codex app-server` 官方只读接口主动读取，打开面板时也会立即刷新，重置后无需先发送消息。应用从 PATH、`/opt/homebrew/bin/codex`、`/usr/local/bin/codex` 、`~/.local/bin/codex` 和 `/Applications/ChatGPT.app` 的内置 CLI 查找可执行文件；若 CLI 缺失、未登录、接口不支持或请求超过 8 秒，则回退到本地会话日志。离线旧窗口会提示等待更新，不推算当前百分比。本地 Token 仍从会话日志统计。CLI 自行管理现有认证，AI Usage 不读取凭证文件，不创建对话或生成请求。协议见 [OpenAI 官方 App Server 文档](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)。
+Codex 的额度通过本机已登录的 `codex app-server` 官方只读接口主动读取，可等待后台更新或点击“刷新”。额度重置后，可通过已登录的 CLI 读取新窗口，无需先发送消息。应用从 PATH、`/opt/homebrew/bin/codex`、`/usr/local/bin/codex` 、`~/.local/bin/codex` 和 `/Applications/ChatGPT.app` 的内置 CLI 查找可执行文件；若 CLI 缺失、未登录、接口不支持或请求超过 8 秒，则回退到本地会话日志。离线旧窗口会提示等待更新，不推算当前百分比。本地 Token 仍从会话日志统计。CLI 自行管理现有认证，AI Usage 不读取凭证文件，不创建对话或生成请求。协议见 [OpenAI 官方 App Server 文档](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)。
 
 ## Claude Code
 

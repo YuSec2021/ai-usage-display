@@ -1,4 +1,15 @@
-# AI Usage
+# AI Usage — macOS menu bar app for Codex, Claude Code, Kimi Code & more
+
+**AI Usage (ai-usage-display)** is a local-first, open-source macOS menu bar usage tracker for Codex, Claude Code, Kimi Code, MiniMax, Antigravity and Grok, with a Windows taskbar preview for Codex, Claude Code and Kimi Code.
+
+**简体中文** · [English](README_EN.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/menu-bar-dark.png">
+  <img src="assets/screenshots/menu-bar-light.png" alt="macOS 菜单栏用量卡片示例，包含额度圆环、重置时间和 Token 统计" width="390">
+</picture>
+
+*macOS 原生菜单栏组件，使用匿名示例数据。*
 
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)](project.yml)
 [![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-007AFF)](Sources/AIUsage/Views)
@@ -14,13 +25,19 @@
 
 [下载 macOS 稳定版](https://github.com/YuSec2021/ai-usage-display/releases/latest) · [Windows 预览版](docs/windows/README.md) · [使用指南](docs/USAGE.md) · [更新记录](CHANGELOG.md)
 
-Windows 首版采用 C# / WinUI 3：任务栏右侧模型圆环、可置顶的桌面浮窗，常驻区域不显示百分比文字。支持范围、构建和下载方式见 [Windows 指南](docs/windows/README.md)。
+Windows 11 x64 预览版支持 Codex、Claude Code 和 Kimi Code，提供系统托盘入口及可置顶的额度圆环浮窗。下载和接入条件见 [Windows 指南](docs/windows/README.md)。
+
+## 专题指南
+
+- [Kimi Code 用量菜单栏：本地 Token、5 小时与每周额度](docs/guides/kimi-code-usage-menu-bar.md)
+- [Claude Code 菜单栏用量与重置时间](docs/guides/claude-code-usage-menu-bar.md)
+- [不输入 API Key，在本地查看用量](docs/guides/local-usage-without-api-key.md)
 
 ## 功能
 
 Grok 个人订阅支持从已登录 Grok Bot 本地缓存显示共享周额度；接入方式与限制见[使用指南](docs/USAGE.md#grok-订阅周额度)。
 
-- **额度一目了然**：菜单栏圆环显示各模型 5 小时已用额度，Grok 显示订阅周额度；详情展示其他可用窗口和重置时间。
+- **额度一目了然**：菜单栏圆环显示可用的 5 小时额度。Grok 使用订阅周额度，Antigravity 提供按模型分组的额度。详情展示可用的重置时间。
 - **最近 7 天用量**：查看 Codex、Claude Code、Kimi Code 的本地 Token 历史。
 - **按习惯排列**：拖动卡片调整顺序，菜单栏显示优先级最高的前三个已选模型。
 - **原生外观**：浅色、深色或跟随系统；macOS 26+ 支持 Liquid Glass 与透明度调节。
