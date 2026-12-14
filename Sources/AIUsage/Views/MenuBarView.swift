@@ -33,25 +33,25 @@ struct MenuBarView: View {
             .filter { selectedProviders.contains($0) }
     }
 
+    private var topBarState: MenuBarTopBarState {
+        MenuBarTopBarState(
+            displayedProviderCount: displayedProviders.count,
+            isRefreshing: store.isRefreshing,
+            lastRefresh: store.lastRefresh
+        )
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            header
-
             ScrollView {
                 VStack(spacing: 12) {
+                    if topBarState.isVisible {
+                        topStatusBar(for: topBarState)
+                    }
+
                     if selectedProviders.isEmpty {
                         noProvidersSelected
                     } else {
-                        if displayedProviders.count > 1 {
-                            Label(
-                                L10n.text("上下拖动卡片可调整显示顺序", "Drag cards vertically to reorder"),
-                                systemImage: "arrow.up.arrow.down"
-                            )
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-
                         ForEach(displayedProviders) { provider in
                             providerCard(for: provider)
                                 .contentShape(Rectangle())
@@ -208,23 +208,36 @@ struct MenuBarView: View {
         }
     }
 
-    private var header: some View {
-        HStack {
-            Text("AI Usage")
-                .font(.title3.weight(.semibold))
-            Spacer()
-            if store.isRefreshing {
+    @ViewBuilder
+    private func topStatusBar(for state: MenuBarTopBarState) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            if state.showsReorderHint {
+                Label(
+                    L10n.text("上下拖动卡片可调整显示顺序", "Drag cards vertically to reorder"),
+                    systemImage: "arrow.up.arrow.down"
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            switch state.refreshDisplay {
+            case .refreshing:
                 ProgressView()
                     .controlSize(.small)
-            } else if let lastRefresh = store.lastRefresh {
+            case .updated(let lastRefresh):
                 Label(UsageFormatting.updatedDescription(lastRefresh), systemImage: "checkmark.circle.fill")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .labelStyle(.titleAndIcon)
+                    .lineLimit(1)
+            case .none:
+                EmptyView()
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
     }
 
     private var footer: some View {
@@ -411,6 +424,32 @@ struct MenuBarLabel: View {
                 guard !Task.isCancelled else { return }
                 quotaClock = Date()
             }
+        }
+    }
+}
+
+struct MenuBarTopBarState: Equatable {
+    enum RefreshDisplay: Equatable {
+        case refreshing
+        case updated(Date)
+        case none
+    }
+
+    let showsReorderHint: Bool
+    let refreshDisplay: RefreshDisplay
+
+    var isVisible: Bool {
+        showsReorderHint || refreshDisplay != .none
+    }
+
+    init(displayedProviderCount: Int, isRefreshing: Bool, lastRefresh: Date?) {
+        self.showsReorderHint = displayedProviderCount > 1
+        if isRefreshing {
+            self.refreshDisplay = .refreshing
+        } else if let lastRefresh {
+            self.refreshDisplay = .updated(lastRefresh)
+        } else {
+            self.refreshDisplay = .none
         }
     }
 }

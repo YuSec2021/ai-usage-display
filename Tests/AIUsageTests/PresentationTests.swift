@@ -192,4 +192,28 @@ final class PresentationTests: XCTestCase {
             try data.write(to: output.appendingPathComponent("usage-rings-\(name).png"))
         }
     }
+
+    func testMenuBarTopBarStateCombinesReorderHintAndRefreshStatus() {
+        let updatedAt = Date(timeIntervalSince1970: 1_765_700_000)
+
+        let multiUpdated = MenuBarTopBarState(displayedProviderCount: 2, isRefreshing: false, lastRefresh: updatedAt)
+        XCTAssertTrue(multiUpdated.isVisible)
+        XCTAssertTrue(multiUpdated.showsReorderHint)
+        XCTAssertEqual(multiUpdated.refreshDisplay, .updated(updatedAt))
+
+        let multiRefreshing = MenuBarTopBarState(displayedProviderCount: 3, isRefreshing: true, lastRefresh: updatedAt)
+        XCTAssertTrue(multiRefreshing.isVisible)
+        XCTAssertTrue(multiRefreshing.showsReorderHint)
+        XCTAssertEqual(multiRefreshing.refreshDisplay, .refreshing)
+
+        let singleUpdated = MenuBarTopBarState(displayedProviderCount: 1, isRefreshing: false, lastRefresh: updatedAt)
+        XCTAssertTrue(singleUpdated.isVisible)
+        XCTAssertFalse(singleUpdated.showsReorderHint)
+        XCTAssertEqual(singleUpdated.refreshDisplay, .updated(updatedAt))
+
+        let emptyIdle = MenuBarTopBarState(displayedProviderCount: 0, isRefreshing: false, lastRefresh: nil)
+        XCTAssertFalse(emptyIdle.isVisible)
+        XCTAssertFalse(emptyIdle.showsReorderHint)
+        XCTAssertEqual(emptyIdle.refreshDisplay, .none)
+    }
 }

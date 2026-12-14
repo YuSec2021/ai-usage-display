@@ -4,7 +4,7 @@
 
 - Issue：https://github.com/YuSec2021/ai-usage-display/issues/54
 - 类型：`type/feature`
-- 状态：待实施
+- 状态：待验收
 - 工作分支：`codex/issue-54-compact-menubar-header`
 - 负责人：YuSec
 - 设计或产出文档：`docs/design/issue-54-compact-menubar-header.md`
@@ -31,11 +31,11 @@ N/A — 当前类型为 `type/feature`，不需要根因说明。
 
 ## 验收标准
 
-- [ ] `MenuBarView` 移除独立的 `AI Usage` 顶部标题行。
-- [ ] 当显示多张卡片时，左侧显示拖动提示、右侧同行显示刷新状态（刷新中或最近更新时间）。
-- [ ] 当仅显示 0 或 1 张卡片时，隐藏拖动提示但保留右侧刷新状态；若既无拖动提示也无刷新状态，则不渲染多余空行。
-- [ ] `PresentationTests` 新增对应单元测试并全部通过。
-- [ ] `SettingsView` About 版本说明、`CHANGELOG.md` 及 `docs/changelog/` 已同步更新，且 `make verify` 通过。
+- [x] `MenuBarView` 移除独立的 `AI Usage` 顶部标题行。
+- [x] 当显示多张卡片时，左侧显示拖动提示、右侧同行显示刷新状态（刷新中或最近更新时间）。
+- [x] 当仅显示 0 或 1 张卡片时，隐藏拖动提示但保留右侧刷新状态；若既无拖动提示也无刷新状态，则不渲染多余空行。
+- [x] `PresentationTests` 新增对应单元测试并全部通过。
+- [x] `SettingsView` About 版本说明、`CHANGELOG.md` 及 `docs/changelog/` 已同步更新，且 `make verify` 通过。
 
 ## 模块拆解
 
@@ -60,7 +60,7 @@ N/A — 当前类型为 `type/feature`，不需要根因说明。
 
 ## 完成定义
 
-- [ ] 设计和拆解与最终实现一致。
-- [ ] 所有验收标准已完成。
-- [ ] 必要测试、评测、构建和审查已通过。
-- [ ] 文档、埋点、迁移、发布及回滚事项已处理或明确标记不适用。
+- [x] 设计和拆解与最终实现一致。
+- [x] 所有验收标准已完成。
+- [x] 必要测试、评测、构建和审查已通过。
+- [x] 文档、埋点、迁移、发布及回滚事项已处理或明确标记不适用。

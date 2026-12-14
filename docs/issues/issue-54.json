@@ -2,7 +2,7 @@
   "issue": 54,
   "type": "feature",
   "branch": "codex/issue-54-compact-menubar-header",
-  "status": "ready",
+  "status": "complete",
   "document": "docs/issues/issue-54-compact-menubar-header.md",
   "design": "docs/design/issue-54-compact-menubar-header.md",
   "research": null

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Streamline the macOS menu bar popover top area by removing the standalone `AI Usage` header row and placing refresh status beside the drag-to-reorder hint. (#54)
 - Add bilingual repository readmes, macOS menu bar examples, and setup guides for Kimi Code, Claude Code, and viewing local usage without entering an API key. (#51)
 
 ## 1.2.11 — 2026-12-01
