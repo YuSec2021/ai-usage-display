@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.2.12 — 2026-12-14
+
 - Add bilingual repository readmes, macOS menu bar examples, and setup guides for Kimi Code, Claude Code, and viewing local usage without entering an API key. (#51)
 
 ## 1.2.11 — 2026-12-01
