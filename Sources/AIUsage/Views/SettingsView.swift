@@ -78,8 +78,12 @@ struct SettingsView: View {
                             "Released: updates the login item when the app moves, preventing an older copy from launching."
                         ))
                         Text(L10n.text(
-                            "本次构建：Codex 额度查询增加短缓存与请求合并，后台历史读取使用文件事件索引；移除 Claude 两秒轮询和打开菜单时的全量刷新，相同数据不重复发布，菜单栏复用圆环图像。Windows 保留圆环和页面控件，合并文件事件并限制连续刷新。",
-                            "This build: caches and coalesces Codex quota queries, indexes background history reads with file events, removes Claude's two-second polling and full refresh on menu opening, publishes only changed data, and reuses menu-bar ring images. Windows retains ring and page controls, coalesces file events, and bounds consecutive refreshes."
+                            "已发布：Codex 额度查询增加短缓存与请求合并，后台历史读取使用文件事件索引；移除 Claude 两秒轮询和打开菜单时的全量刷新，相同数据不重复发布，菜单栏复用圆环图像。Windows 保留圆环和页面控件，合并文件事件并限制连续刷新。",
+                            "Released: caches and coalesces Codex quota queries, indexes background history reads with file events, removes Claude's two-second polling and full refresh on menu opening, publishes only changed data, and reuses menu-bar ring images. Windows retains ring and page controls, coalesces file events, and bounds consecutive refreshes."
+                        ))
+                        Text(L10n.text(
+                            "本次构建：项目首页提供中英文说明、macOS 菜单栏示例，以及 Kimi Code、Claude Code 和无需 API Key 查看本地用量的接入指南。",
+                            "This build: the project homepage provides Chinese and English readmes, macOS menu bar examples, and setup guides for Kimi Code, Claude Code, and checking local usage without entering an API key."
                         ))
                     }
                     .font(.callout)

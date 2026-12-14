@@ -4,6 +4,7 @@
 
 ## 最新更新
 
+- [039：双语仓库首页与菜单栏用量指南](039-repository-discovery.md)：增加英文 README、原生菜单栏示例与三个专题指南，更新 GitHub About 和 Topics。
 - [038：发布 1.2.11](038-release-1.2.11.md)：自动补丁升版为 1.2.11（Build 15），发布结果以 Actions 为准。
 - [037：减少后台采集与界面重复更新](037-refresh-performance.md)：缓存并合并 Codex 额度查询，使用文件事件索引读取历史，移除 Claude 两秒轮询和菜单打开全量刷新，Windows 保留控件并合并源事件。
 - [036：发布 1.2.10](036-release-1.2.10.md)：自动补丁升版为 1.2.10（Build 14），发布结果以 Actions 为准。
@@ -97,3 +98,4 @@
 | [036](036-release-1.2.10.md) | release | 发布 1.2.10 | 2026-11-27 |
 | [037](037-refresh-performance.md) | bugfix | 减少后台采集与界面重复更新 | 2026-11-30 |
 | [038](038-release-1.2.11.md) | release | 发布 1.2.11 | 2026-12-01 |
+| [039](039-repository-discovery.md) | docs | 双语仓库首页与菜单栏用量指南 | 2026-12-13 |
