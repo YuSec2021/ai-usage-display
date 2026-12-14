@@ -82,8 +82,8 @@ struct SettingsView: View {
                             "Released: caches and coalesces Codex quota queries, indexes background history reads with file events, removes Claude's two-second polling and full refresh on menu opening, publishes only changed data, and reuses menu-bar ring images. Windows retains ring and page controls, coalesces file events, and bounds consecutive refreshes."
                         ))
                         Text(L10n.text(
-                            "本次构建：项目首页提供中英文说明、macOS 菜单栏示例，以及 Kimi Code、Claude Code 和无需 API Key 查看本地用量的接入指南。",
-                            "This build: the project homepage provides Chinese and English readmes, macOS menu bar examples, and setup guides for Kimi Code, Claude Code, and checking local usage without entering an API key."
+                            "本次构建：优化 macOS 菜单栏弹窗顶部区域，移除独立的 AI Usage 标题行，并将刷新状态合并至拖动排序提示行右侧，为用量卡片腾出更多可视空间。",
+                            "This build: streamlines the macOS menu bar popover top area by removing the standalone AI Usage title row and moving the refresh status beside the drag-to-reorder hint, freeing more space for usage cards."
                         ))
                     }
                     .font(.callout)
