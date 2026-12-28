@@ -2,7 +2,7 @@
   "issue": 57,
   "type": "bug",
   "branch": "codex/issue-57-claude-desktop-cache-quota",
-  "status": "ready",
+  "status": "complete",
   "document": "docs/issues/issue-57-claude-desktop-cache-quota.md",
   "design": null,
   "research": null

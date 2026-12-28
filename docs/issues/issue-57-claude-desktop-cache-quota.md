@@ -4,7 +4,7 @@
 
 - Issue：https://github.com/YuSec2021/ai-usage-display/issues/57
 - 类型：`type/bug`
-- 状态：待实施
+- 状态：待验收
 - 工作分支：`codex/issue-57-claude-desktop-cache-quota`
 - 负责人：YuSec2021
 - 设计或产出文档：N/A — 当前类型为 bug 修复，按流程填写四行根因说明即可。
@@ -36,11 +36,11 @@
 
 ## 验收标准
 
-- [ ] 新增零依赖纯 Swift Zstd 解压实现与 Chromium Simple Cache v5 读取能力，支持 `zstd`、`br`、`gzip`、`identity` 响应体与畸形输入边界保护。
-- [ ] `ClaudeUsageProvider` 可从 `ProviderPaths.claudeDesktopCacheDirectory` 增量解码 `/api/organizations/.../usage` 200 响应，正确提取 5 小时与 7 天 `utilization`、`resets_at` 与观测时间，并与 `claude-snapshot.json`、`plan-usage-history.json` 按窗口选取最新样本。
-- [ ] `UsageStore` 监听 Claude Desktop 缓存目录变更并参与刷新检测。
-- [ ] 新增覆盖 Zstd 与 Claude Desktop 缓存的单元测试，全部使用临时 fixture，不读取用户真实日志或凭证。
-- [ ] 同步更新 `PRIVACY.md`、`Sources/AIUsage/Views/SettingsView.swift` About 文案、`docs/changelog/` 与 `CHANGELOG.md`，并通过 `make verify`。
+- [x] 新增零依赖纯 Swift Zstd 解压实现与 Chromium Simple Cache v5 读取能力，支持 `zstd`、`br`、`gzip`、`identity` 响应体与畸形输入边界保护。
+- [x] `ClaudeUsageProvider` 可从 `ProviderPaths.claudeDesktopCacheDirectory` 增量解码 `/api/organizations/.../usage` 200 响应，正确提取 5 小时与 7 天 `utilization`、`resets_at` 与观测时间，并与 `claude-snapshot.json`、`plan-usage-history.json` 按窗口选取最新样本。
+- [x] `UsageStore` 监听 Claude Desktop 缓存目录变更并参与刷新检测。
+- [x] 新增覆盖 Zstd 与 Claude Desktop 缓存的单元测试，全部使用临时 fixture，不读取用户真实日志或凭证。
+- [x] 同步更新 `PRIVACY.md`、`Sources/AIUsage/Views/SettingsView.swift` About 文案、`docs/changelog/` 与 `CHANGELOG.md`，并通过 `make verify`。
 
 ## 模块拆解
 
@@ -68,7 +68,7 @@
 
 ## 完成定义
 
-- [ ] 根因说明与模块拆解和最终实现一致。
-- [ ] 所有验收标准已完成。
-- [ ] `make verify` 全部通过。
-- [ ] 隐私说明、About、变更记录及验证范围说明均已同步。
+- [x] 根因说明与模块拆解和最终实现一致。
+- [x] 所有验收标准已完成。
+- [x] `make verify` 全部通过。
+- [x] 隐私说明、About、变更记录及验证范围说明均已同步。

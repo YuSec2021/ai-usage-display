@@ -5,30 +5,42 @@ actor ClaudeUsageProvider: UsageProvider {
     let claudeDirectory: URL
     let snapshotURL: URL
     let planUsageURL: URL
+    let desktopCacheDirectory: URL
     let calendar: Calendar
     private let fileIndex: UsageFileIndex
+    private let desktopCacheIndex: UsageFileIndex
     private let decoder = JSONDecoder()
     private var metricCache: ClaudeMetricCache?
     private var transcriptStates: [URL: ClaudeTranscriptFileState] = [:]
+    private var desktopCacheStates: [URL: ClaudeDesktopCacheFileState] = [:]
     private let transcriptScanChunkBytes: Int
+    private let maximumDesktopCacheFileSize = 10 * 1_024 * 1_024
     private let now: @Sendable () -> Date
 
     init(
         claudeDirectory: URL = ProviderPaths.claudeDirectory,
         snapshotURL: URL = ProviderPaths.applicationSupport.appendingPathComponent("claude-snapshot.json"),
         planUsageURL: URL = ProviderPaths.claudeDesktopUsageHistory,
+        desktopCacheDirectory: URL? = nil,
         calendar: Calendar = .current,
         transcriptScanChunkBytes: Int = 4 * 1_024 * 1_024,
         now: @escaping @Sendable () -> Date = Date.init
     ) {
+        let resolvedDesktopCacheDirectory = desktopCacheDirectory ?? (
+            planUsageURL.standardizedFileURL == ProviderPaths.claudeDesktopUsageHistory.standardizedFileURL
+                ? ProviderPaths.claudeDesktopCacheDirectory
+                : planUsageURL.deletingLastPathComponent().appendingPathComponent("Cache/Cache_Data", isDirectory: true)
+        )
         self.claudeDirectory = claudeDirectory
         self.snapshotURL = snapshotURL
         self.planUsageURL = planUsageURL
+        self.desktopCacheDirectory = resolvedDesktopCacheDirectory
         self.calendar = calendar
         self.transcriptScanChunkBytes = max(transcriptScanChunkBytes, 1)
         self.now = now
         self.fileIndex = UsageFileIndex(roots: [claudeDirectory.appendingPathComponent("projects")],
             accepts: { $0.pathExtension == "jsonl" })
+        self.desktopCacheIndex = UsageFileIndex(roots: [resolvedDesktopCacheDirectory], recursive: false, accepts: { _ in true })
     }
 
     func load() async -> ProviderResult { await load(forceScan: true) }
@@ -38,7 +50,8 @@ actor ClaudeUsageProvider: UsageProvider {
     private func load(forceScan: Bool) async -> ProviderResult {
         let hasCLIData = FileManager.default.fileExists(atPath: claudeDirectory.path)
         let hasDesktopData = FileManager.default.fileExists(atPath: planUsageURL.path)
-        guard hasCLIData || hasDesktopData else {
+        let hasDesktopCacheData = FileManager.default.fileExists(atPath: desktopCacheDirectory.path)
+        guard hasCLIData || hasDesktopData || hasDesktopCacheData else {
             return ProviderResult(snapshot: .empty(id, availability: .cliNotInstalled), dailyUsage: [])
         }
 
@@ -46,9 +59,10 @@ actor ClaudeUsageProvider: UsageProvider {
         let statusValue = (try? Data(contentsOf: snapshotURL))
             .flatMap { try? decoder.decode(ClaudeStatusSnapshot.self, from: $0) }
         let desktopSample = loadLatestDesktopUsage()
+        let desktopCacheSample = hasDesktopCacheData ? loadLatestDesktopCacheUsage(forceScan: forceScan) : nil
 
         let today = daily.first { calendar.isDate($0.date, inSameDayAs: now()) }?.tokens
-        guard statusValue != nil || desktopSample != nil || !daily.isEmpty else {
+        guard statusValue != nil || desktopSample != nil || desktopCacheSample != nil || !daily.isEmpty else {
             let state: ProviderAvailability = ClaudeIntegrationManager.isInstalled
                 ? .waitingForFirstSample
                 : .integrationNotInstalled
@@ -60,11 +74,13 @@ actor ClaudeUsageProvider: UsageProvider {
             ?? .distantPast
         var windows: [RateLimitWindow] = []
         var quotaDates: [Date] = []
-        for (kind, label, minutes, cliWindow, desktopPercentage, desktopReset) in [
+        for (kind, label, minutes, cliWindow, desktopPercentage, desktopReset, cacheWindow) in [
             (WindowKind.short, L10n.text("5 小时", "5 hours"), 300,
-             statusValue?.rateLimits?.fiveHour, desktopSample?.fiveHour, desktopSample?.fiveHourResetsAt),
+             statusValue?.rateLimits?.fiveHour, desktopSample?.fiveHour, desktopSample?.fiveHourResetsAt,
+             desktopCacheSample?.fiveHour),
             (.long, L10n.text("7 天", "7 days"), 10_080,
-             statusValue?.rateLimits?.sevenDay, desktopSample?.sevenDay, desktopSample?.sevenDayResetsAt)
+             statusValue?.rateLimits?.sevenDay, desktopSample?.sevenDay, desktopSample?.sevenDayResetsAt,
+             desktopCacheSample?.sevenDay)
         ] {
             // Select each quota independently: a newer snapshot can omit a window.
             var candidates: [(window: ClaudeRateWindow, date: Date)] = []
@@ -82,6 +98,9 @@ actor ClaudeUsageProvider: UsageProvider {
                     usedPercentage: desktopPercentage,
                     resetsAt: resetTimestamp
                 ), desktopSample.observedAt))
+            }
+            if let desktopCacheSample, let cacheWindow, cacheWindow.usedPercentage != nil {
+                candidates.append((cacheWindow, desktopCacheSample.observedAt))
             }
             let latest = candidates.max { $0.date < $1.date }
             guard let latest else { continue }
@@ -117,6 +136,72 @@ actor ClaudeUsageProvider: UsageProvider {
             availability: availability
         )
         return ProviderResult(snapshot: snapshot, dailyUsage: daily)
+    }
+
+    private func loadLatestDesktopCacheUsage(forceScan: Bool) -> ClaudeDesktopCacheSample? {
+        let files = desktopCacheIndex.files(forceScan: forceScan)
+        let currentFiles = Set(files.map(\.url))
+        desktopCacheStates = desktopCacheStates.filter { currentFiles.contains($0.key) }
+
+        for file in files {
+            if let existing = desktopCacheStates[file.url],
+               existing.size == file.size,
+               existing.modifiedAt == file.modifiedAt {
+                continue
+            }
+
+            let sample: ClaudeDesktopCacheSample?
+            if file.size <= UInt64(maximumDesktopCacheFileSize),
+               let data = try? Data(contentsOf: file.url, options: [.mappedIfSafe]),
+               let decoded = Self.desktopCacheSample(from: data, fallbackDate: file.modifiedAt) {
+                sample = decoded
+            } else {
+                sample = desktopCacheStates[file.url]?.sample
+            }
+            desktopCacheStates[file.url] = ClaudeDesktopCacheFileState(
+                size: file.size,
+                modifiedAt: file.modifiedAt,
+                sample: sample
+            )
+        }
+
+        return desktopCacheStates.values
+            .compactMap(\.sample)
+            .max(by: { $0.observedAt < $1.observedAt })
+    }
+
+    nonisolated static func isClaudeUsageCacheKey(_ key: String) -> Bool {
+        guard let markerRange = key.range(of: "https://claude.ai/api/organizations/") else {
+            return false
+        }
+        let remainder = key[markerRange.upperBound...]
+        let pathOnly = remainder.split(separator: "?", maxSplits: 1).first ?? remainder
+        let segments = pathOnly.split(separator: "/")
+        return segments.count == 2 && segments[1] == "usage" && !segments[0].isEmpty
+    }
+
+    nonisolated static func desktopCacheSample(
+        from data: Data,
+        fallbackDate: Date
+    ) -> ClaudeDesktopCacheSample? {
+        guard let response = ChromiumSimpleCache.decodeResponse(from: data, acceptsKey: isClaudeUsageCacheKey),
+              response.statusCode == 200,
+              let payload = try? JSONDecoder().decode(ClaudeDesktopCacheUsageResponse.self, from: response.body) else {
+            return nil
+        }
+
+        let fiveHour = payload.fiveHour?.asRateWindow
+        let sevenDay = payload.sevenDay?.asRateWindow
+        guard fiveHour != nil || sevenDay != nil else { return nil }
+
+        let observedAt = response.responseDate
+            ?? ISODateParser.parse(payload.sevenDayBreakdown?.asOf)
+            ?? fallbackDate
+        return ClaudeDesktopCacheSample(
+            observedAt: observedAt,
+            fiveHour: fiveHour,
+            sevenDay: sevenDay
+        )
     }
 
     private func loadLatestDesktopUsage() -> ClaudeDesktopUsageSample? {
@@ -505,4 +590,56 @@ private struct ClaudeDesktopUsageSample {
     let sevenDay: Double?
     var fiveHourResetsAt: Date? = nil
     var sevenDayResetsAt: Date? = nil
+}
+
+struct ClaudeDesktopCacheSample: Sendable {
+    let observedAt: Date
+    let fiveHour: ClaudeRateWindow?
+    let sevenDay: ClaudeRateWindow?
+}
+
+private struct ClaudeDesktopCacheFileState {
+    let size: UInt64
+    let modifiedAt: Date
+    let sample: ClaudeDesktopCacheSample?
+}
+
+private struct ClaudeDesktopCacheUsageResponse: Decodable {
+    let fiveHour: ClaudeDesktopCacheWindow?
+    let sevenDay: ClaudeDesktopCacheWindow?
+    let sevenDayBreakdown: ClaudeDesktopCacheBreakdown?
+
+    enum CodingKeys: String, CodingKey {
+        case fiveHour = "five_hour"
+        case sevenDay = "seven_day"
+        case sevenDayBreakdown = "seven_day_breakdown"
+    }
+}
+
+private struct ClaudeDesktopCacheWindow: Decodable {
+    let utilization: Double?
+    let utilizationPrecise: Double?
+    let resetsAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case utilization
+        case utilizationPrecise = "utilization_precise"
+        case resetsAt = "resets_at"
+    }
+
+    var asRateWindow: ClaudeRateWindow? {
+        guard let used = utilization ?? utilizationPrecise, used.isFinite else { return nil }
+        return ClaudeRateWindow(
+            usedPercentage: used,
+            resetsAt: ISODateParser.parse(resetsAt)?.timeIntervalSince1970
+        )
+    }
+}
+
+private struct ClaudeDesktopCacheBreakdown: Decodable {
+    let asOf: String?
+
+    enum CodingKeys: String, CodingKey {
+        case asOf = "as_of"
+    }
 }

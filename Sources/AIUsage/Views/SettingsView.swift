@@ -82,8 +82,12 @@ struct SettingsView: View {
                             "Released: caches and coalesces Codex quota queries, indexes background history reads with file events, removes Claude's two-second polling and full refresh on menu opening, publishes only changed data, and reuses menu-bar ring images. Windows retains ring and page controls, coalesces file events, and bounds consecutive refreshes."
                         ))
                         Text(L10n.text(
-                            "本次构建：优化 macOS 菜单栏弹窗顶部区域，移除独立的 AI Usage 标题行，并将刷新状态合并至拖动排序提示行右侧，为用量卡片腾出更多可视空间。",
-                            "This build: streamlines the macOS menu bar popover top area by removing the standalone AI Usage title row and moving the refresh status beside the drag-to-reorder hint, freeing more space for usage cards."
+                            "已发布：优化 macOS 菜单栏弹窗顶部区域，将刷新状态合并至拖动排序提示行右侧，为用量卡片腾出更多可视空间。",
+                            "Released: streamlines the macOS menu bar popover top area by moving the refresh status beside the drag-to-reorder hint, freeing more space for usage cards."
+                        ))
+                        Text(L10n.text(
+                            "本次构建：修复新版 Claude Desktop 停更 plan-usage-history.json 导致的 Claude 额度过期或缺失问题，新增对 Claude Desktop 本地 HTTP 缓存中官方 /usage 响应（含 zstd/br/gzip）的只读解码，并与现有快照按窗口选取最新有效额度。",
+                            "This build: fixes expired or missing Claude quotas when newer Claude Desktop stops updating plan-usage-history.json by reading cached official /usage responses (zstd/br/gzip) from Claude Desktop's local HTTP cache and selecting the latest valid sample per window."
                         ))
                     }
                     .font(.callout)
