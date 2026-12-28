@@ -34,7 +34,8 @@ final class UsageStore: ObservableObject {
         claudeModificationDate: @escaping () -> Date? = {
             [
                 ProviderPaths.applicationSupport.appendingPathComponent("claude-snapshot.json"),
-                ProviderPaths.claudeDesktopUsageHistory
+                ProviderPaths.claudeDesktopUsageHistory,
+                ProviderPaths.claudeDesktopCacheDirectory
             ].compactMap {
                 try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
             }.max()
@@ -131,7 +132,8 @@ final class UsageStore: ObservableObject {
         let sources: [ProviderID: [URL]] = [
             .codex: [ProviderPaths.codexDirectory],
             .claudeCode: [ProviderPaths.claudeDirectory, ProviderPaths.applicationSupport,
-                          ProviderPaths.claudeDesktopUsageHistory.deletingLastPathComponent()],
+                          ProviderPaths.claudeDesktopUsageHistory.deletingLastPathComponent(),
+                          ProviderPaths.claudeDesktopCacheDirectory],
             .kimiCode: [ProviderPaths.kimiDirectory] + ProviderPaths.kimiDesktopLogURLs.map { $0.deletingLastPathComponent() },
             .miniMax: [ProviderPaths.miniMaxDesktopCacheDirectory]
         ]

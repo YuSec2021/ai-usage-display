@@ -6,7 +6,7 @@ AI Usage 是一款本地运行的 macOS 菜单栏应用。
 
 - Codex 本地会话中的 token 用量与额度窗口字段。
 - Claude Code status line 提供的用量、额度与重置时间字段。
-- Claude Desktop 本地保存的套餐用量百分比历史。
+- Claude Desktop 本地保存的套餐用量百分比历史，以及本地 HTTP 缓存中官方 `/api/organizations/.../usage` 响应的 5 小时与 7 天额度比例和重置时间字段。
 - Kimi Code 本地 `wire.jsonl` 会话事件中的时间与 token 用量字段。
 - Kimi Desktop 本地日志中的订阅用量比例与重置时间字段。
 - 用户主动配置 Kimi Code API Key 后，从 Kimi 官方用量接口返回的 5 小时与每周额度百分比、窗口长度和重置时间。

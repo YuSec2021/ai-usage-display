@@ -62,6 +62,16 @@ enum ProviderPaths {
             .appendingPathComponent("plan-usage-history.json")
     }
 
+    static var claudeDesktopCacheDirectory: URL {
+        let base = homeDirectory
+            .appendingPathComponent("Library/Application Support/Claude", isDirectory: true)
+        let primary = base.appendingPathComponent("Cache/Cache_Data", isDirectory: true)
+        if FileManager.default.fileExists(atPath: primary.path) {
+            return primary
+        }
+        return base.appendingPathComponent("Cache.noindex/Cache_Data", isDirectory: true)
+    }
+
     static var antigravityDirectories: [URL] {
         if let configured = ProcessInfo.processInfo.environment["ANTIGRAVITY_HOME"],
            !configured.isEmpty {
