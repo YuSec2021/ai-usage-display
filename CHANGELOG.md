@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.2.13 — 2026-12-28
+
 - Fix expired or missing Claude quotas when newer Claude Desktop stops updating `plan-usage-history.json` by adding a zero-dependency Swift Zstandard / Chromium Simple Cache v5 reader to decode cached official `/api/organizations/.../usage` responses (zstd/br/gzip/identity) with exact reset times, alongside existing CLI and history sources. (#57)
 
 ## 1.2.12 — 2026-12-14

@@ -4,6 +4,7 @@
 
 ## 最新更新
 
+- [043：发布 1.2.13](043-release-1.2.13.md)：自动补丁升版为 1.2.13（Build 17），发布结果以 Actions 为准。
 - [042：修复 Claude Desktop 停更 plan-usage-history 后额度显示过期/缺失](042-claude-desktop-cache-quota.md)：新增纯 Swift Zstd 与 Chromium Simple Cache v5 只读解码，从 Claude Desktop 本地 HTTP 缓存读取官方 `/usage` 5 小时与 7 天额度及精确重置时间。
 - [041：发布 1.2.12](041-release-1.2.12.md)：自动补丁升版为 1.2.12（Build 16），发布结果以 Actions 为准。
 - [040：精简 macOS 菜单栏弹窗顶部区域布局](040-compact-menubar-header.md)：移除弹窗顶部独立的 `AI Usage` 标题行，将刷新状态合并至拖动提示行右侧，腾出更多卡片可视空间。
@@ -105,3 +106,4 @@
 | [040](040-compact-menubar-header.md) | feature | 精简 macOS 菜单栏弹窗顶部区域布局 | 2026-12-14 |
 | [041](041-release-1.2.12.md) | release | 发布 1.2.12 | 2026-12-14 |
 | [042](042-claude-desktop-cache-quota.md) | bugfix | 修复 Claude Desktop 停更 plan-usage-history 后额度显示过期/缺失 | 2026-12-28 |
+| [043](043-release-1.2.13.md) | release | 发布 1.2.13 | 2026-12-28 |
